@@ -46,7 +46,8 @@ interface HitEventPayload {
   impactZ?: number;
 }
 
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 6;
+const MAX_SERVER_SPEED = 24; // matches client MAX_FORWARD_SPEED (18.5) * boost/overdrive ceiling
 const MATCH_DURATION_SECONDS = 180;
 const OVERDRIVE_SECONDS = 30;
 const ZONE_START_ELAPSED = 60;
@@ -133,7 +134,9 @@ export class ArenaRoom extends Room<GameState> {
       if (typeof payload.y === 'number') player.y = payload.y;
       if (typeof payload.z === 'number') player.z = payload.z;
       if (typeof payload.rotY === 'number') player.rotY = payload.rotY;
-      if (typeof payload.speed === 'number') player.speed = payload.speed;
+      if (typeof payload.speed === 'number') {
+        player.speed = Math.max(-8, Math.min(MAX_SERVER_SPEED, payload.speed));
+      }
       if (typeof payload.isHiddenInGrass === 'boolean') {
         player.isHiddenInGrass = payload.isHiddenInGrass;
       }

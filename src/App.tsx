@@ -1029,7 +1029,7 @@ export function App() {
 
             <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
-              <span>8-Player Battle Arena</span>
+              <span>6-Player Battle Arena</span>
             </div>
 
             {/* Weapons Cheat Sheet (all 7 weapons + Shield) */}
@@ -1104,7 +1104,7 @@ export function App() {
                 </kbd>
               </div>
 
-              {/* Fire keycap + Left-Click mouse icon */}
+              {/* Fire keycap + Right-Click mouse icon */}
               <div className="flex flex-col items-center gap-1">
                 <BlastIcon className="h-3.5 w-3.5 text-rose-400" />
                 <div className="flex items-center gap-1">
@@ -1113,7 +1113,7 @@ export function App() {
                   </kbd>
                   <span
                     className="flex h-6 w-5 items-center justify-center rounded-md border border-white/25 bg-slate-800 shadow"
-                    title="Left Click"
+                    title="Right Click"
                   >
                     <svg viewBox="0 0 20 26" className="h-4 w-3.5" fill="none">
                       <rect
@@ -1126,7 +1126,7 @@ export function App() {
                         strokeWidth="2"
                       />
                       <path
-                        d="M3 9C3 5.134 6.134 2 10 2V11H3V9Z"
+                        d="M17 9C17 5.134 13.866 2 10 2V11H17V9Z"
                         fill="#fb7185"
                       />
                       <line

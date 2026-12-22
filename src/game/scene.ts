@@ -775,10 +775,16 @@ export function createArenaScene(
   };
   const handleMouseDown = (e: MouseEvent) => {
     unlockAudioOnce();
-    if (e.button === 0 && !inMenu && !matchEnded) mouseFireDown = true;
+    if (e.button === 2 && !inMenu && !matchEnded) {
+      e.preventDefault();
+      mouseFireDown = true;
+    }
   };
   const handleMouseUp = (e: MouseEvent) => {
-    if (e.button === 0) mouseFireDown = false;
+    if (e.button === 2) mouseFireDown = false;
+  };
+  const handleContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
   };
   const handleBlur = () => {
     keys.clear();
@@ -789,6 +795,7 @@ export function createArenaScene(
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('mouseup', handleMouseUp);
   renderer.domElement.addEventListener('mousedown', handleMouseDown);
+  renderer.domElement.addEventListener('contextmenu', handleContextMenu);
   window.addEventListener('blur', handleBlur);
 
   const getPlayerInput = (): KartInput => {
@@ -1282,7 +1289,7 @@ export function createArenaScene(
         const hitPad = pickups.checkBoostPad(kart.x, kart.z);
         if (hitPad && kart.boostPadTimer < BOOST_PAD_DURATION - 0.35) {
           kart.boostPadTimer = BOOST_PAD_DURATION;
-          kart.speed = Math.max(kart.speed, 30 * overdriveSpeedMult);
+          kart.speed = Math.max(kart.speed, 22.5 * overdriveSpeedMult);
           if (kart.isPlayer && !inMenu) {
             audio.playBoostWhoosh();
             effects.triggerShake(0.2);
@@ -1613,7 +1620,7 @@ export function createArenaScene(
     }
 
     // Update engine hum audio
-    audio.updateEngine(Math.abs(playerKart.speed) / 24, !inMenu && !matchEnded && playerKart.alive);
+    audio.updateEngine(Math.abs(playerKart.speed) / 18.5, !inMenu && !matchEnded && playerKart.alive);
 
     // Update particles & camera shake
     const { shakeX, shakeY } = effects.update(dt);
@@ -1678,10 +1685,10 @@ export function createArenaScene(
       }
     }
 
-    // Light throttled local player sync for Private Friend Rooms
+    // Light throttled local player sync for Private Friend Rooms (~16.7 Hz)
     if (gameMode === 'private' && !inMenu && !matchEnded && callbacks.onLocalStateBroadcast) {
       localBroadcastTimer += rawDt;
-      if (localBroadcastTimer >= 0.05) {
+      if (localBroadcastTimer >= 0.06) {
         localBroadcastTimer = 0;
         callbacks.onLocalStateBroadcast({
           id: playerId,
@@ -1777,6 +1784,7 @@ export function createArenaScene(
     window.removeEventListener('keyup', handleKeyUp);
     window.removeEventListener('mouseup', handleMouseUp);
     renderer.domElement.removeEventListener('mousedown', handleMouseDown);
+    renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
     window.removeEventListener('blur', handleBlur);
 
     weapons.dispose();

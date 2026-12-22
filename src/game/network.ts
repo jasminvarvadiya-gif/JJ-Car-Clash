@@ -242,8 +242,8 @@ export class ColyseusAdapter implements NetworkAdapter {
   public sendLocalState(state: NetworkKartState): void {
     if (!this.room || !this.isConnected) return;
     const now = performance.now();
-    // Throttle to ~20Hz (50ms) to keep bandwidth ultra-light
-    if (now - this.lastStateSentMs < 50) return;
+    // Throttle to ~16.7Hz (60ms) to keep bandwidth ultra-light
+    if (now - this.lastStateSentMs < 60) return;
     this.lastStateSentMs = now;
     this.room.send('state', {
       x: state.x,

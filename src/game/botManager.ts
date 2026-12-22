@@ -1,7 +1,7 @@
 import { ARENA_HALF_SIZE, type ArenaObstacle, type KartEntity, type KartInput } from './kart';
 import type { HealthBox, MysteryBox } from './pickups';
 
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 6;
 
 export type LobbyRole = 'real' | 'bot';
 

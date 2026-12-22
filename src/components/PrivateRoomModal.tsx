@@ -20,7 +20,7 @@ export function PrivateRoomModal({
   isHost,
   players,
   matchRules,
-  maxPlayers = 8,
+  maxPlayers = 6,
   onChangeMatchRules,
   onCreateRoom,
   onJoinRoom,

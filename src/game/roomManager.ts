@@ -50,7 +50,7 @@ export function generateRoomCode(): string {
  * code with strictly ZERO AI bots. Swappable with PeerJS / Colyseus later.
  */
 export class PrivateRoomManager {
-  public readonly maxPlayers = 8;
+  public readonly maxPlayers = 6;
   private code: string | null = null;
   private isHost = false;
   private localId = '';
