@@ -1,0 +1,9 @@
+{
+  "name": "JJ Car Clash",
+  "short_name": "Car Clash",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7dd3fc",
+  "theme_color": "#06b6d4"
+}

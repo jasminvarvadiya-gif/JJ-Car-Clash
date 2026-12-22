@@ -148,6 +148,22 @@ function getWeaponBadgeStyle(type: WeaponState['type']): {
   }
 }
 
+function tryLockLandscape(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const orient = screen.orientation as unknown as {
+      lock?: (orientation: string) => Promise<void>;
+    };
+    if (orient?.lock) {
+      void orient.lock('landscape').catch(() => {
+        // Browsers like iOS Safari or non-fullscreen tabs ignore orientation lock safely
+      });
+    }
+  } catch {
+    // Ignore unsupported browsers
+  }
+}
+
 export function App() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<ArenaSceneController | null>(null);
@@ -481,6 +497,7 @@ export function App() {
   };
 
   const handlePlay = () => {
+    tryLockLandscape();
     const safeName = profile.name.trim() || 'You';
     const skin = getSkinById(profile.selectedSkinId);
     updateProfile((p) => ({ ...p, name: safeName }));
@@ -540,6 +557,7 @@ export function App() {
   };
 
   const handleStartPrivateMatch = () => {
+    tryLockLandscape();
     roomManagerRef.current?.startMatch();
   };
 
