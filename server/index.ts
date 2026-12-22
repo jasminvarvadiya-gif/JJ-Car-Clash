@@ -37,6 +37,6 @@ const gameServer = new Server({
 // Register public Quick Play & Private Friend Room handlers
 gameServer.define('arena', ArenaRoom).filterBy(['isPrivate']);
 
-httpServer.listen(PORT, () => {
-  console.log(`[Colyseus] Kart Battle Arena server listening on ws://localhost:${PORT}`);
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`[Colyseus] Kart Battle Arena server listening on http://0.0.0.0:${PORT}`);
 });
