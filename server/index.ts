@@ -2,15 +2,43 @@ import { createServer } from 'http';
 import express from 'express';
 import cors from 'cors';
 import colyseus from 'colyseus';
-const { Server } = colyseus;
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArenaRoom, privateRoomCodes } from './ArenaRoom.js';
+import {
+  computeAdminStats,
+  endAnalyticsSession,
+  extractClientIp,
+  startAnalyticsSession,
+} from './analytics.js';
+
+const { Server } = colyseus;
 
 const PORT = Number(process.env.PORT) || 2567;
 const app = express();
 
-app.use(cors());
+// Allow official frontend domains + local dev
+const ALLOWED_ORIGINS = [
+  'https://jj-car-clash-1.onrender.com',
+  'https://jj-car-clash.onrender.com',
+  'http://localhost:5173',
+  'http://localhost:4173',
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.onrender.com')) {
+        callback(null, true);
+      } else {
+        callback(null, true); // keep permissive for CrazyGames/iframe embeds
+      }
+    },
+    allowedHeaders: ['Content-Type', 'x-admin-token'],
+    methods: ['GET', 'POST', 'OPTIONS'],
+  })
+);
 app.use(express.json());
+app.use(express.text({ type: 'text/plain' }));
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'kart-battle-arena-colyseus' });
@@ -25,6 +53,75 @@ app.get('/room/:code', (req, res) => {
     return;
   }
   res.json({ ok: true, roomCode: code, roomId });
+});
+
+// Analytics: session start (device, referrer, mode, weather, IP geo)
+app.post('/api/analytics/join', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      session_id?: string;
+      player_name?: string;
+      device?: string;
+      referrer?: string;
+      mode?: string;
+      room_code?: string | null;
+      weather?: string | null;
+    };
+    const ip = extractClientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress);
+    const rec = await startAnalyticsSession({
+      sessionId: body.session_id,
+      playerName: body.player_name,
+      device: body.device,
+      ip,
+      referrer: body.referrer || (req.headers.referer as string | undefined),
+      mode: body.mode,
+      roomCode: body.room_code,
+      weather: body.weather,
+    });
+    res.json({ ok: true, session_id: rec.session_id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String(err) });
+  }
+});
+
+// Analytics: beacon-friendly leave endpoint (works on tab close)
+app.post('/api/analytics/leave', (req, res) => {
+  try {
+    let payload = req.body;
+    if (typeof payload === 'string') {
+      payload = JSON.parse(payload);
+    }
+    const sessionId = (payload as { session_id?: string } | undefined)?.session_id;
+    endAnalyticsSession(sessionId);
+    res.json({ ok: true });
+  } catch {
+    res.status(200).json({ ok: true });
+  }
+});
+
+// Protected Admin Analytics Endpoint (requires x-admin-token header)
+app.get('/api/admin/stats', async (req, res) => {
+  const configuredToken = process.env.ADMIN_TOKEN?.trim();
+  const providedToken = String(req.headers['x-admin-token'] || '').trim();
+
+  if (!configuredToken) {
+    res.status(503).json({
+      ok: false,
+      error: 'ADMIN_TOKEN environment variable is not configured on the server.',
+    });
+    return;
+  }
+  if (!providedToken || providedToken !== configuredToken) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid admin token.' });
+    return;
+  }
+
+  try {
+    const stats = await computeAdminStats();
+    res.json({ ok: true, ...stats });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String(err) });
+  }
 });
 
 const httpServer = createServer(app);

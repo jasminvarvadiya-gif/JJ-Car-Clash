@@ -1,6 +1,12 @@
 import colyseus from 'colyseus';
 import type { Client } from 'colyseus';
 import { GameState, PlayerState, type ServerMatchMode } from './schema/GameState.js';
+import {
+  endAnalyticsSession,
+  removeRoomSnapshot,
+  startAnalyticsSession,
+  updateRoomSnapshot,
+} from './analytics.js';
 
 const { Room } = colyseus;
 
@@ -69,6 +75,7 @@ export class ArenaRoom extends Room<GameState> {
   private hostSessionId: string | null = null;
   private elapsedSeconds = 0;
   private zoneTickAccum = 0;
+  private clientAnalyticsIds = new Map<string, string>();
 
   public onCreate(options: ArenaJoinOptions): void {
     this.setState(new GameState());
@@ -211,9 +218,35 @@ export class ArenaRoom extends Room<GameState> {
     if (!this.state.isPrivate) {
       this.syncBots();
     }
+
+    // Track real player analytics & live room snapshot
+    const opts = options as ArenaJoinOptions & { device?: string; referrer?: string };
+    void startAnalyticsSession({
+      sessionId: `col-${client.sessionId}`,
+      playerName: p.name,
+      device: opts.device,
+      referrer: opts.referrer,
+      mode: this.state.isPrivate ? 'private' : 'quick',
+      roomCode: this.state.roomCode || null,
+      weather: this.state.weather,
+    }).then((rec) => {
+      this.clientAnalyticsIds.set(client.sessionId, rec.session_id);
+    });
+    updateRoomSnapshot({
+      roomId: this.roomId,
+      isPrivate: this.state.isPrivate,
+      roomCode: this.state.roomCode,
+      mode: this.state.mode,
+      realPlayers: this.getRealPlayerCount(),
+    });
   }
 
   public onLeave(client: Client): void {
+    const aId = this.clientAnalyticsIds.get(client.sessionId);
+    if (aId) {
+      endAnalyticsSession(aId);
+      this.clientAnalyticsIds.delete(client.sessionId);
+    }
     this.state.players.delete(client.sessionId);
 
     // Promote next real player to Host if host left
@@ -231,9 +264,17 @@ export class ArenaRoom extends Room<GameState> {
     if (!this.state.isPrivate) {
       this.syncBots();
     }
+    updateRoomSnapshot({
+      roomId: this.roomId,
+      isPrivate: this.state.isPrivate,
+      roomCode: this.state.roomCode,
+      mode: this.state.mode,
+      realPlayers: this.getRealPlayerCount(),
+    });
   }
 
   public onDispose(): void {
+    removeRoomSnapshot(this.roomId);
     if (this.state.roomCode) {
       privateRoomCodes.delete(this.state.roomCode);
     }

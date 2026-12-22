@@ -1,7 +1,8 @@
-import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
+import { Component, StrictMode, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
+import { AdminPanel } from './components/AdminPanel.tsx';
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -44,10 +45,34 @@ class ErrorBoundary extends Component<
   }
 }
 
+function isAdminRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hash.startsWith('#/admin') || window.location.pathname === '/admin';
+}
+
+function RootRouter() {
+  const [adminView, setAdminView] = useState(isAdminRoute);
+
+  useEffect(() => {
+    const sync = () => setAdminView(isAdminRoute());
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  }, []);
+
+  if (adminView) {
+    return <AdminPanel />;
+  }
+  return <App />;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <RootRouter />
     </ErrorBoundary>
   </StrictMode>
 );

@@ -47,6 +47,7 @@ import {
 import type { WeatherType } from './game/weather';
 import { PrivateRoomModal } from './components/PrivateRoomModal';
 import { LoadingScreen } from './components/LoadingScreen';
+import { trackAnalyticsJoin } from './game/analyticsClient';
 import { PrivateRoomManager, type MatchRules, type RoomPlayer } from './game/roomManager';
 import {
   checkServerHealth,
@@ -404,6 +405,11 @@ export function App() {
         setCoinsDoubled(false);
         setScreen('playing');
         controllerRef.current?.startMatch();
+        void trackAnalyticsJoin({
+          playerName: profileRef.current.name || 'Racer',
+          mode: 'private',
+          roomCode: roomManagerRef.current?.getCode() ?? null,
+        });
       },
       onRemoteState: (state) => {
         controllerRef.current?.applyRemoteKartState(state);
@@ -491,6 +497,11 @@ export function App() {
     setCoinsDoubled(false);
     setScreen('playing');
     controllerRef.current?.startMatch();
+    void trackAnalyticsJoin({
+      playerName: safeName,
+      mode: 'quick',
+      weather: activeWeather,
+    });
   };
 
   const handleOpenFriends = () => {
