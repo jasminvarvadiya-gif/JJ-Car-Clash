@@ -1,0 +1,235 @@
+import { useState } from 'react';
+import type { MatchRules, RoomPlayer } from '../game/roomManager';
+
+interface PrivateRoomModalProps {
+  roomCode: string | null;
+  isHost: boolean;
+  players: RoomPlayer[];
+  matchRules: MatchRules;
+  maxPlayers?: number;
+  onChangeMatchRules: (rules: MatchRules) => void;
+  onCreateRoom: () => void;
+  onJoinRoom: (code: string) => void;
+  onStartMatch: () => void;
+  onLeaveRoom: () => void;
+  onClose: () => void;
+}
+
+export function PrivateRoomModal({
+  roomCode,
+  isHost,
+  players,
+  matchRules,
+  maxPlayers = 8,
+  onChangeMatchRules,
+  onCreateRoom,
+  onJoinRoom,
+  onStartMatch,
+  onLeaveRoom,
+  onClose,
+}: PrivateRoomModalProps) {
+  const [joinInput, setJoinInput] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const canStart = isHost && players.length >= 2;
+  const emptyCount = Math.max(0, maxPlayers - players.length);
+
+  const handleCopy = () => {
+    if (!roomCode) return;
+    void navigator.clipboard?.writeText(roomCode);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+  };
+
+  const handleJoinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = joinInput.replace(/\D/g, '').slice(0, 4);
+    if (clean.length === 4) {
+      onJoinRoom(clean);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+      <div className="flex w-full max-w-md flex-col gap-4 rounded-3xl border border-white/50 bg-slate-900/90 p-6 text-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-black tracking-wide text-cyan-300 uppercase">
+              Play With Friends
+            </h2>
+            <p className="text-[11px] font-semibold text-white/65">
+              Private Room · Invite Friends
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={roomCode ? onLeaveRoom : onClose}
+            className="cursor-pointer rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-white/85 transition hover:bg-white/20"
+          >
+            {roomCode ? 'Leave' : 'Close'}
+          </button>
+        </div>
+
+        {/* Create or Join View */}
+        {!roomCode ? (
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={onCreateRoom}
+              className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-400 py-3.5 text-sm font-black tracking-widest text-slate-950 uppercase shadow-lg transition hover:brightness-110 active:scale-[0.98]"
+            >
+              Create Private Room
+            </button>
+
+            <div className="flex items-center gap-2 text-[10px] font-bold tracking-widest text-white/40 uppercase">
+              <span className="h-px flex-1 bg-white/15" />
+              <span>or join with code</span>
+              <span className="h-px flex-1 bg-white/15" />
+            </div>
+
+            <form onSubmit={handleJoinSubmit} className="flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={joinInput}
+                onChange={(e) => setJoinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="4-digit code"
+                className="flex-1 rounded-xl border border-white/30 bg-slate-950/70 px-4 py-2.5 text-center font-mono text-lg font-black tracking-[0.35em] text-white outline-none placeholder:text-xs placeholder:tracking-normal placeholder:text-white/40 focus:border-cyan-400"
+              />
+              <button
+                type="submit"
+                disabled={joinInput.length !== 4}
+                className="cursor-pointer rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-black tracking-wide text-slate-950 uppercase shadow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Join
+              </button>
+            </form>
+          </div>
+        ) : (
+          /* Active 8-Slot Private Room Lobby */
+          <div className="flex flex-col gap-3">
+            {/* Room Code Bar */}
+            <div className="flex items-center justify-between rounded-2xl border border-cyan-300/50 bg-cyan-950/50 px-4 py-3">
+              <div>
+                <div className="text-[10px] font-bold tracking-widest text-cyan-200 uppercase">
+                  Room Code
+                </div>
+                <div className="font-mono text-3xl font-black tracking-[0.28em] text-white">
+                  {roomCode}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-400/20 px-3.5 py-2 text-xs font-black text-cyan-100 transition hover:bg-cyan-400/35"
+              >
+                {copied ? 'Copied!' : 'Copy Code'}
+              </button>
+            </div>
+
+            {/* 8-Slot Player List (strictly real players + waiting slots, zero AI bots) */}
+            <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-0.5">
+              {players.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={
+                    p.isLocal
+                      ? 'flex items-center justify-between rounded-xl border border-cyan-300/55 bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100'
+                      : 'flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white'
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-4 font-mono text-[10px] text-white/55">{idx + 1}</span>
+                    <span
+                      className="h-3 w-3 rounded-full border border-white/50"
+                      style={{ backgroundColor: `#${p.color.toString(16).padStart(6, '0')}` }}
+                    />
+                    <span>
+                      {p.name}
+                      {p.isLocal ? ' (You)' : ''}
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-black tracking-wider text-cyan-200 uppercase">
+                    {p.isHost ? 'HOST' : 'READY'}
+                  </span>
+                </div>
+              ))}
+
+              {Array.from({ length: emptyCount }, (_, i) => (
+                <div
+                  key={`empty-${i}`}
+                  className="flex items-center justify-between rounded-xl border border-dashed border-white/15 bg-slate-950/35 px-3 py-2 text-xs text-white/40"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-4 font-mono text-[10px]">{players.length + i + 1}</span>
+                    <span className="h-2.5 w-2.5 rounded-full border border-white/25" />
+                    <span className="italic">Empty Slot — Waiting for friend...</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Match Rules Toggle (Host controls; friends see synced mode) */}
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-950/50 p-2">
+              <div className="flex items-center justify-between px-1 text-[10px] font-bold tracking-widest text-white/60 uppercase">
+                <span>Game Mode</span>
+                {!isHost && <span className="text-cyan-300">Host Controlled</span>}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onChangeMatchRules('deathmatch')}
+                  className={
+                    matchRules === 'deathmatch'
+                      ? 'cursor-pointer rounded-xl border border-cyan-300/80 bg-cyan-500/25 py-2 text-[11px] font-black tracking-wider text-cyan-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[11px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                  }
+                >
+                  Deathmatch
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onChangeMatchRules('elimination')}
+                  className={
+                    matchRules === 'elimination'
+                      ? 'cursor-pointer rounded-xl border border-rose-300/80 bg-rose-500/30 py-2 text-[11px] font-black tracking-wider text-rose-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[11px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                  }
+                >
+                  Elimination
+                </button>
+              </div>
+            </div>
+
+            {/* Host Start Match Button or Waiting Message */}
+            {isHost ? (
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  disabled={!canStart}
+                  onClick={onStartMatch}
+                  className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3.5 text-sm font-black tracking-widest text-slate-950 uppercase shadow-xl transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Start Match ({players.length}/{maxPlayers})
+                </button>
+                {!canStart && (
+                  <p className="text-center text-[11px] font-semibold text-amber-300">
+                    Need at least 2 players to start
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-white/15 bg-white/5 py-2.5 text-center text-xs font-semibold text-sky-200">
+                Waiting for Host to start match...
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

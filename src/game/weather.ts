@@ -1,0 +1,501 @@
+import * as THREE from 'three';
+
+export type WeatherType = 'MORNING' | 'RAIN' | 'MONSOON' | 'WINTER' | 'NIGHT' | 'EVENING';
+
+export interface WeatherPreset {
+  type: WeatherType;
+  label: string;
+  sky: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
+  sunColor: number;
+  sunIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  cloudColor: number;
+  cloudEmissive: number;
+  mistColor: number;
+  mistOpacity: number;
+  rainLevel: number; // 0..1
+  wetness: number; // 0..1 (lowers terrain & kart roughness)
+  snowActive: boolean;
+  nightMode: boolean;
+  pollenVisible: boolean;
+  headlightsOn: boolean;
+}
+
+export const WEATHER_PRESETS: Record<WeatherType, WeatherPreset> = {
+  MORNING: {
+    type: 'MORNING',
+    label: 'MORNING',
+    sky: 0x9bd6ff,
+    fog: 0xc8e7ff,
+    fogNear: 125,
+    fogFar: 395,
+    sunColor: 0xfff4d6,
+    sunIntensity: 1.85,
+    hemiSky: 0x87ceeb,
+    hemiGround: 0x4d7c4f,
+    hemiIntensity: 0.92,
+    rimColor: 0xbae6fd,
+    rimIntensity: 0.62,
+    cloudColor: 0xfaf9f6,
+    cloudEmissive: 0xe0f2fe,
+    mistColor: 0xe0f2fe,
+    mistOpacity: 0.24,
+    rainLevel: 0,
+    wetness: 0,
+    snowActive: false,
+    nightMode: false,
+    pollenVisible: true,
+    headlightsOn: false,
+  },
+  EVENING: {
+    type: 'EVENING',
+    label: 'SUNSET',
+    sky: 0xf59e0b,
+    fog: 0xfdba74,
+    fogNear: 118,
+    fogFar: 380,
+    sunColor: 0xffedd5,
+    sunIntensity: 2.05,
+    hemiSky: 0xfed7aa,
+    hemiGround: 0x7c2d12,
+    hemiIntensity: 0.85,
+    rimColor: 0xfdba74,
+    rimIntensity: 0.7,
+    cloudColor: 0xffd6a5,
+    cloudEmissive: 0xf97316,
+    mistColor: 0xfdba74,
+    mistOpacity: 0.32,
+    rainLevel: 0,
+    wetness: 0,
+    snowActive: false,
+    nightMode: false,
+    pollenVisible: true,
+    headlightsOn: false,
+  },
+  RAIN: {
+    type: 'RAIN',
+    label: 'RAIN',
+    sky: 0x64748b,
+    fog: 0x94a3b8,
+    fogNear: 88,
+    fogFar: 310,
+    sunColor: 0xe2e8f0,
+    sunIntensity: 1.15,
+    hemiSky: 0x94a3b8,
+    hemiGround: 0x334155,
+    hemiIntensity: 0.85,
+    rimColor: 0xcbd5e1,
+    rimIntensity: 0.55,
+    cloudColor: 0x94a3b8,
+    cloudEmissive: 0x475569,
+    mistColor: 0xcbd5e1,
+    mistOpacity: 0.38,
+    rainLevel: 0.65,
+    wetness: 0.85,
+    snowActive: false,
+    nightMode: false,
+    pollenVisible: false,
+    headlightsOn: true,
+  },
+  MONSOON: {
+    type: 'MONSOON',
+    label: 'MONSOON',
+    sky: 0x334155,
+    fog: 0x475569,
+    fogNear: 70,
+    fogFar: 265,
+    sunColor: 0xcbd5e1,
+    sunIntensity: 0.88,
+    hemiSky: 0x64748b,
+    hemiGround: 0x1e293b,
+    hemiIntensity: 0.78,
+    rimColor: 0x93c5fd,
+    rimIntensity: 0.6,
+    cloudColor: 0x475569,
+    cloudEmissive: 0x1e293b,
+    mistColor: 0x94a3b8,
+    mistOpacity: 0.44,
+    rainLevel: 1.0,
+    wetness: 1.0,
+    snowActive: false,
+    nightMode: false,
+    pollenVisible: false,
+    headlightsOn: true,
+  },
+  WINTER: {
+    type: 'WINTER',
+    label: 'SNOW',
+    sky: 0xcbe5f8,
+    fog: 0xe2f1fb,
+    fogNear: 92,
+    fogFar: 330,
+    sunColor: 0xf8fafc,
+    sunIntensity: 1.55,
+    hemiSky: 0xe0f2fe,
+    hemiGround: 0x64748b,
+    hemiIntensity: 1.0,
+    rimColor: 0xe0f2fe,
+    rimIntensity: 0.72,
+    cloudColor: 0xf1f5f9,
+    cloudEmissive: 0xdbeafe,
+    mistColor: 0xe2e8f0,
+    mistOpacity: 0.46,
+    rainLevel: 0,
+    wetness: 0.25,
+    snowActive: true,
+    nightMode: false,
+    pollenVisible: false,
+    headlightsOn: false,
+  },
+  NIGHT: {
+    type: 'NIGHT',
+    label: 'NIGHT',
+    sky: 0x0b1530,
+    fog: 0x162447,
+    fogNear: 82,
+    fogFar: 320,
+    sunColor: 0x93c5fd,
+    sunIntensity: 0.68,
+    hemiSky: 0x1e3a8a,
+    hemiGround: 0x0f172a,
+    hemiIntensity: 0.52,
+    rimColor: 0x60a5fa,
+    rimIntensity: 0.52,
+    cloudColor: 0x1e293b,
+    cloudEmissive: 0x0f172a,
+    mistColor: 0x1e3a8a,
+    mistOpacity: 0.3,
+    rainLevel: 0,
+    wetness: 0,
+    snowActive: false,
+    nightMode: true,
+    pollenVisible: false,
+    headlightsOn: true,
+  },
+};
+
+export const WEATHER_LIST: WeatherType[] = [
+  'MORNING',
+  'EVENING',
+  'RAIN',
+  'MONSOON',
+  'WINTER',
+  'NIGHT',
+];
+
+export function pickRandomWeather(): WeatherType {
+  return WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)];
+}
+
+interface SplashRipple {
+  mesh: THREE.Mesh;
+  active: boolean;
+  age: number;
+  maxAge: number;
+}
+
+const RAIN_COUNT = 260;
+const SNOW_COUNT = 240;
+const STAR_COUNT = 220;
+const RIPPLE_POOL_SIZE = 28;
+const VOLUME_W = 54;
+const VOLUME_H = 26;
+
+export class WeatherSystem {
+  private scene: THREE.Scene;
+  private active: WeatherType = 'MORNING';
+
+  // Angled falling rain streaks (LineSegments recycled tightly around camera)
+  private rainLines: THREE.LineSegments;
+  private rainPositions: Float32Array;
+  private rainOffsets: Float32Array;
+
+  // Expanding ground/pond splash ripples
+  private ripples: SplashRipple[] = [];
+  private rippleCursor = 0;
+  private rippleSpawnTimer = 0;
+  private rippleGeo: THREE.RingGeometry;
+  private rippleMat: THREE.MeshBasicMaterial;
+
+  // Fluffy swaying snowflakes
+  private snowPoints: THREE.Points;
+  private snowPositions: Float32Array;
+  private snowSeeds: Float32Array;
+
+  // Twinkling overhead starfield (Night mode)
+  private starPoints: THREE.Points;
+  private starMat: THREE.PointsMaterial;
+
+  // Monsoon thunder & lightning timer
+  private thunderTimer = 9;
+  private lightningFlash = 0;
+  private time = 0;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+
+    // 1. Rain streaks (1 single LineSegments draw call)
+    this.rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
+    this.rainOffsets = new Float32Array(RAIN_COUNT * 3);
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      this.rainOffsets[i * 3] = (Math.random() - 0.5) * VOLUME_W;
+      this.rainOffsets[i * 3 + 1] = Math.random() * VOLUME_H;
+      this.rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * VOLUME_W;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    scene.add(this.rainLines);
+
+    // 2. Pooled ground & pond splash ripples
+    this.rippleGeo = new THREE.RingGeometry(0.18, 0.34, 14);
+    this.rippleGeo.rotateX(-Math.PI / 2);
+    this.rippleMat = new THREE.MeshBasicMaterial({
+      color: 0xf0f9ff,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (let i = 0; i < RIPPLE_POOL_SIZE; i++) {
+      const mat = this.rippleMat.clone();
+      const mesh = new THREE.Mesh(this.rippleGeo, mat);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.ripples.push({ mesh, active: false, age: 0, maxAge: 0.38 });
+    }
+
+    // 3. Drifting fluffy snowflakes (1 single Points draw call)
+    this.snowPositions = new Float32Array(SNOW_COUNT * 3);
+    this.snowSeeds = new Float32Array(SNOW_COUNT);
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      this.snowPositions[i * 3] = (Math.random() - 0.5) * VOLUME_W;
+      this.snowPositions[i * 3 + 1] = Math.random() * VOLUME_H;
+      this.snowPositions[i * 3 + 2] = (Math.random() - 0.5) * VOLUME_W;
+      this.snowSeeds[i] = Math.random() * Math.PI * 2;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
+    const snowMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.58,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    this.snowPoints = new THREE.Points(snowGeo, snowMat);
+    this.snowPoints.frustumCulled = false;
+    this.snowPoints.visible = false;
+    scene.add(this.snowPoints);
+
+    // 4. Twinkling Night starfield dome (1 single Points draw call)
+    const starPos = new Float32Array(STAR_COUNT * 3);
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.42; // upper sky hemisphere
+      const r = 340;
+      starPos[i * 3] = Math.cos(theta) * Math.sin(phi) * r;
+      starPos[i * 3 + 1] = Math.cos(phi) * r + 40;
+      starPos[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * r;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    this.starMat = new THREE.PointsMaterial({
+      color: 0xfef9c3,
+      size: 2.1,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      fog: false,
+    });
+    this.starPoints = new THREE.Points(starGeo, this.starMat);
+    this.starPoints.visible = false;
+    scene.add(this.starPoints);
+  }
+
+  public setWeather(type: WeatherType): void {
+    this.active = type;
+    const preset = WEATHER_PRESETS[type];
+    this.rainLines.visible = preset.rainLevel > 0;
+    this.snowPoints.visible = preset.snowActive;
+    this.starPoints.visible = preset.nightMode;
+    if (preset.rainLevel <= 0) {
+      for (const r of this.ripples) {
+        r.active = false;
+        r.mesh.visible = false;
+      }
+    }
+    if (type === 'MONSOON') {
+      this.thunderTimer = 5 + Math.random() * 5;
+    }
+  }
+
+  public getWeather(): WeatherType {
+    return this.active;
+  }
+
+  public getPreset(): WeatherPreset {
+    return WEATHER_PRESETS[this.active];
+  }
+
+  /**
+   * Updates weather particles tightly around the camera.
+   * Returns { lightningFlash, thunderTriggered } for Monsoon sky flashes & SFX.
+   */
+  public update(
+    dt: number,
+    camX: number,
+    camZ: number,
+    getHeightFn: (x: number, z: number) => number
+  ): { lightningFlash: number; thunderTriggered: boolean } {
+    this.time += dt;
+    const preset = WEATHER_PRESETS[this.active];
+    let thunderTriggered = false;
+
+    // 1. Rain streaks & ground splash ripples
+    if (preset.rainLevel > 0) {
+      const fallSpeed = 32 + preset.rainLevel * 18;
+      const windX = preset.type === 'MONSOON' ? 6.5 : 3.2;
+      const streakLen = preset.type === 'MONSOON' ? 2.3 : 1.7;
+
+      const activeCount = Math.floor(RAIN_COUNT * preset.rainLevel);
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        const ox = this.rainOffsets[i * 3];
+        let oy = this.rainOffsets[i * 3 + 1];
+        const oz = this.rainOffsets[i * 3 + 2];
+
+        oy -= fallSpeed * dt;
+        if (oy < 0) oy += VOLUME_H;
+        this.rainOffsets[i * 3 + 1] = oy;
+
+        const base = i * 6;
+        if (i < activeCount) {
+          const wx = camX + ox;
+          const wz = camZ + oz;
+          this.rainPositions[base] = wx;
+          this.rainPositions[base + 1] = oy;
+          this.rainPositions[base + 2] = wz;
+          this.rainPositions[base + 3] = wx - windX * 0.08;
+          this.rainPositions[base + 4] = oy + streakLen;
+          this.rainPositions[base + 5] = wz;
+        } else {
+          this.rainPositions[base + 1] = -999;
+          this.rainPositions[base + 4] = -999;
+        }
+      }
+      this.rainLines.geometry.attributes.position.needsUpdate = true;
+
+      // Spawn expanding ground/pond splash ripples
+      this.rippleSpawnTimer -= dt;
+      if (this.rippleSpawnTimer <= 0) {
+        this.rippleSpawnTimer = preset.type === 'MONSOON' ? 0.032 : 0.055;
+        const r = this.ripples[this.rippleCursor];
+        this.rippleCursor = (this.rippleCursor + 1) % RIPPLE_POOL_SIZE;
+        const rx = camX + (Math.random() - 0.5) * 44;
+        const rz = camZ + (Math.random() - 0.5) * 44;
+        const ry = Math.max(-0.08, getHeightFn(rx, rz)) + 0.09;
+        r.active = true;
+        r.age = 0;
+        r.maxAge = 0.34 + Math.random() * 0.14;
+        r.mesh.position.set(rx, ry, rz);
+        r.mesh.scale.setScalar(0.5);
+        r.mesh.visible = true;
+      }
+
+      // Monsoon thunder + lightning flash
+      if (this.active === 'MONSOON') {
+        this.thunderTimer -= dt;
+        if (this.thunderTimer <= 0) {
+          this.thunderTimer = 9 + Math.random() * 9;
+          this.lightningFlash = 0.9;
+          thunderTriggered = true;
+        }
+      }
+    }
+
+    // Update splash ripples
+    for (const r of this.ripples) {
+      if (!r.active) continue;
+      r.age += dt;
+      if (r.age >= r.maxAge) {
+        r.active = false;
+        r.mesh.visible = false;
+        continue;
+      }
+      const t = r.age / r.maxAge;
+      r.mesh.scale.setScalar(0.6 + t * 2.8);
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.55;
+    }
+
+    // 2. Fluffy drifting snowflakes
+    if (preset.snowActive) {
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const s = this.snowSeeds[i];
+        let sx = this.snowPositions[i * 3];
+        let sy = this.snowPositions[i * 3 + 1];
+        let sz = this.snowPositions[i * 3 + 2];
+
+        sy -= (3.2 + (i % 5) * 0.55) * dt;
+        sx += Math.sin(this.time * 1.1 + s) * 1.8 * dt;
+        sz += Math.cos(this.time * 0.8 + s) * 1.4 * dt;
+
+        if (sy < 0) sy += VOLUME_H;
+        // Wrap around camera horizontally
+        if (sx < camX - VOLUME_W / 2) sx += VOLUME_W;
+        if (sx > camX + VOLUME_W / 2) sx -= VOLUME_W;
+        if (sz < camZ - VOLUME_W / 2) sz += VOLUME_W;
+        if (sz > camZ + VOLUME_W / 2) sz -= VOLUME_W;
+
+        this.snowPositions[i * 3] = sx;
+        this.snowPositions[i * 3 + 1] = sy;
+        this.snowPositions[i * 3 + 2] = sz;
+      }
+      this.snowPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // 3. Gentle star twinkle at Night
+    if (preset.nightMode) {
+      this.starMat.opacity = 0.72 + Math.sin(this.time * 2.2) * 0.22;
+      this.starPoints.rotation.y += dt * 0.004;
+    }
+
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+    }
+
+    return { lightningFlash: this.lightningFlash, thunderTriggered };
+  }
+
+  public dispose(): void {
+    this.scene.remove(this.rainLines);
+    this.rainLines.geometry.dispose();
+    (this.rainLines.material as THREE.Material).dispose();
+    for (const r of this.ripples) {
+      this.scene.remove(r.mesh);
+      (r.mesh.material as THREE.Material).dispose();
+    }
+    this.rippleGeo.dispose();
+    this.rippleMat.dispose();
+    this.scene.remove(this.snowPoints);
+    this.snowPoints.geometry.dispose();
+    (this.snowPoints.material as THREE.Material).dispose();
+    this.scene.remove(this.starPoints);
+    this.starPoints.geometry.dispose();
+    this.starMat.dispose();
+  }
+}

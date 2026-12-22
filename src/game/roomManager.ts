@@ -1,0 +1,278 @@
+import type { WeaponType } from './weapons';
+
+export type MatchRules = 'deathmatch' | 'elimination';
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  color: number;
+  isHost: boolean;
+  isLocal: boolean;
+  lastSeen: number;
+}
+
+export interface RoomKartSyncPayload {
+  id: string;
+  name: string;
+  color: number;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  hp: number;
+  kills: number;
+  alive: boolean;
+  weaponType: WeaponType | null;
+}
+
+type RoomMessage =
+  | { type: 'hello'; player: Omit<RoomPlayer, 'isLocal' | 'lastSeen'> }
+  | { type: 'roster'; players: Array<Omit<RoomPlayer, 'isLocal' | 'lastSeen'>>; matchRules: MatchRules }
+  | { type: 'rules'; matchRules: MatchRules }
+  | { type: 'leave'; id: string }
+  | { type: 'start'; matchRules: MatchRules }
+  | { type: 'state'; state: RoomKartSyncPayload };
+
+export interface RoomManagerCallbacks {
+  onPlayersChange?: (players: RoomPlayer[]) => void;
+  onRulesChange?: (rules: MatchRules) => void;
+  onMatchStart?: (rules: MatchRules) => void;
+  onRemoteState?: (state: RoomKartSyncPayload) => void;
+}
+
+export function generateRoomCode(): string {
+  return String(1000 + Math.floor(Math.random() * 9000));
+}
+
+/**
+ * Lightweight 4-digit Private Friend Room manager backed by BroadcastChannel
+ * so multiple browser tabs/windows on the same origin can join the same room
+ * code with strictly ZERO AI bots. Swappable with PeerJS / Colyseus later.
+ */
+export class PrivateRoomManager {
+  public readonly maxPlayers = 8;
+  private code: string | null = null;
+  private isHost = false;
+  private localId = '';
+  private matchRules: MatchRules = 'deathmatch';
+  private players = new Map<string, RoomPlayer>();
+  private channel: BroadcastChannel | null = null;
+  private callbacks: RoomManagerCallbacks;
+  private heartbeatTimer: number | null = null;
+
+  constructor(callbacks: RoomManagerCallbacks = {}) {
+    this.callbacks = callbacks;
+  }
+
+  public getCode(): string | null {
+    return this.code;
+  }
+
+  public getIsHost(): boolean {
+    return this.isHost;
+  }
+
+  public getMatchRules(): MatchRules {
+    return this.matchRules;
+  }
+
+  public setMatchRules(rules: MatchRules): void {
+    if (this.code && !this.isHost) return;
+    this.matchRules = rules;
+    if (this.code && this.isHost) {
+      this.broadcast({ type: 'rules', matchRules: rules });
+    }
+    this.callbacks.onRulesChange?.(rules);
+  }
+
+  public getPlayers(): RoomPlayer[] {
+    return Array.from(this.players.values());
+  }
+
+  public createRoom(localId: string, name: string, color: number): string {
+    const code = generateRoomCode();
+    this.enterRoom(code, true, localId, name, color);
+    return code;
+  }
+
+  public joinRoom(code: string, localId: string, name: string, color: number): void {
+    const clean = code.replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) return;
+    this.enterRoom(clean, false, localId, name, color);
+  }
+
+  private enterRoom(
+    code: string,
+    asHost: boolean,
+    localId: string,
+    name: string,
+    color: number
+  ): void {
+    this.leaveRoom();
+    this.code = code;
+    this.isHost = asHost;
+    this.localId = localId;
+
+    const self: RoomPlayer = {
+      id: localId,
+      name,
+      color,
+      isHost: asHost,
+      isLocal: true,
+      lastSeen: Date.now(),
+    };
+    this.players.set(localId, self);
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.channel = new BroadcastChannel(`kart-arena-room-${code}`);
+      this.channel.onmessage = (evt: MessageEvent<RoomMessage>) => {
+        this.handleMessage(evt.data);
+      };
+      this.broadcast({
+        type: 'hello',
+        player: { id: localId, name, color, isHost: asHost },
+      });
+    }
+
+    this.heartbeatTimer = window.setInterval(() => {
+      if (!this.code) return;
+      const now = Date.now();
+      let changed = false;
+      for (const [id, p] of this.players.entries()) {
+        if (!p.isLocal && now - p.lastSeen > 4500) {
+          this.players.delete(id);
+          changed = true;
+        }
+      }
+      if (changed) this.emitPlayers();
+
+      const me = this.players.get(this.localId);
+      if (me) {
+        this.broadcast({
+          type: 'hello',
+          player: { id: me.id, name: me.name, color: me.color, isHost: me.isHost },
+        });
+      }
+    }, 1500);
+
+    this.emitPlayers();
+  }
+
+  public updateLocalProfile(name: string, color: number): void {
+    const me = this.players.get(this.localId);
+    if (!me) return;
+    me.name = name;
+    me.color = color;
+    this.emitPlayers();
+    this.broadcast({
+      type: 'hello',
+      player: { id: me.id, name, color, isHost: me.isHost },
+    });
+  }
+
+  public startMatch(): boolean {
+    if (!this.isHost || this.players.size < 2) return false;
+    this.broadcast({ type: 'start', matchRules: this.matchRules });
+    this.callbacks.onMatchStart?.(this.matchRules);
+    return true;
+  }
+
+  public sendKartState(state: RoomKartSyncPayload): void {
+    if (!this.channel) return;
+    this.broadcast({ type: 'state', state });
+  }
+
+  public leaveRoom(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    if (this.channel) {
+      this.broadcast({ type: 'leave', id: this.localId });
+      this.channel.close();
+      this.channel = null;
+    }
+    this.code = null;
+    this.isHost = false;
+    this.players.clear();
+    this.emitPlayers();
+  }
+
+  private broadcast(msg: RoomMessage): void {
+    try {
+      this.channel?.postMessage(msg);
+    } catch {
+      // Ignore closed channel
+    }
+  }
+
+  private handleMessage(msg: RoomMessage): void {
+    if (!msg) return;
+    if (msg.type === 'hello') {
+      const existing = this.players.get(msg.player.id);
+      if (!existing && this.players.size >= this.maxPlayers) return;
+      const isNew = !existing;
+      this.players.set(msg.player.id, {
+        ...msg.player,
+        isLocal: msg.player.id === this.localId,
+        lastSeen: Date.now(),
+      });
+      if (isNew) {
+        // Host shares the full roster & current match rules with newly joined friends
+        if (this.isHost) {
+          this.broadcast({
+            type: 'roster',
+            matchRules: this.matchRules,
+            players: Array.from(this.players.values()).map((p) => ({
+              id: p.id,
+              name: p.name,
+              color: p.color,
+              isHost: p.isHost,
+            })),
+          });
+        }
+        this.emitPlayers();
+      }
+    } else if (msg.type === 'roster') {
+      let changed = false;
+      if (msg.matchRules && msg.matchRules !== this.matchRules) {
+        this.matchRules = msg.matchRules;
+        this.callbacks.onRulesChange?.(msg.matchRules);
+      }
+      for (const p of msg.players) {
+        if (this.players.size >= this.maxPlayers && !this.players.has(p.id)) continue;
+        if (!this.players.has(p.id)) changed = true;
+        this.players.set(p.id, {
+          ...p,
+          isLocal: p.id === this.localId,
+          lastSeen: Date.now(),
+        });
+      }
+      if (changed) this.emitPlayers();
+    } else if (msg.type === 'rules') {
+      this.matchRules = msg.matchRules;
+      this.callbacks.onRulesChange?.(msg.matchRules);
+    } else if (msg.type === 'leave') {
+      if (this.players.delete(msg.id)) {
+        this.emitPlayers();
+      }
+    } else if (msg.type === 'start') {
+      const rules = msg.matchRules ?? this.matchRules;
+      this.matchRules = rules;
+      this.callbacks.onRulesChange?.(rules);
+      this.callbacks.onMatchStart?.(rules);
+    } else if (msg.type === 'state') {
+      if (msg.state.id !== this.localId) {
+        this.callbacks.onRemoteState?.(msg.state);
+      }
+    }
+  }
+
+  private emitPlayers(): void {
+    this.callbacks.onPlayersChange?.(this.getPlayers());
+  }
+
+  public dispose(): void {
+    this.leaveRoom();
+  }
+}
