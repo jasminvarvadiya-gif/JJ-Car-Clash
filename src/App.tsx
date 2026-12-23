@@ -913,16 +913,192 @@ export function App() {
         />
       )}
 
-      {/* ===================== LEFT-SIDEBAR + 3D STARTING GRID LOBBY ===================== */}
+      {/* ===================== LEFT-SIDEBAR + 3D STARTING GRID LOBBY (DESKTOP + PUBG MOBILE) ===================== */}
       {screen === 'menu' && (
-        <div
-          className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-3 sm:justify-start sm:p-5 sm:pl-6"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-          }}
-        >
+        <>
+          {/* Mobile PUBG-Style Lobby (< 768px): Top Status + Compact Left Dock + Bottom-Right PLAY */}
+          <div
+            className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 md:hidden"
+            style={{
+              paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+              paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+              paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
+              paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+            }}
+          >
+            {/* Mobile Top Bar */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md">
+                  <CoinIcon className="h-3 w-3" />
+                  <span className="font-mono">{profile.coins}</span>
+                </div>
+                <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[9px] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md">
+                  <span
+                    className={
+                      connectionStatus === 'online'
+                        ? 'h-1.5 w-1.5 rounded-full bg-emerald-400'
+                        : connectionStatus === 'connecting'
+                          ? 'h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400'
+                          : 'h-1.5 w-1.5 rounded-full bg-slate-400'
+                    }
+                  />
+                  <span>{connectionStatus === 'online' ? 'Online' : 'Offline'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                  className="flex h-6 w-6 items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md"
+                >
+                  {muted ? (
+                    <VolumeOffIcon className="h-3 w-3 text-rose-300" />
+                  ) : (
+                    <VolumeOnIcon className="h-3 w-3 text-emerald-300" />
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-2.5 py-0.5 text-[9px] font-black tracking-wider text-white uppercase backdrop-blur-md">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>
+                  {gameMode === 'private' && roomCode
+                    ? `${roomPlayers.length}/${MAX_PLAYERS} READY`
+                    : '1 READY'}
+                </span>
+              </div>
+            </div>
+
+            {/* Mobile Bottom Row: Left Compact Customize/Mode Dock + Bottom-Right PLAY Button */}
+            <div className="flex items-end justify-between gap-2">
+              <div className="pointer-events-auto flex w-[198px] flex-col gap-1.5 rounded-2xl border border-white/40 bg-slate-900/75 p-2.5 text-white shadow-2xl backdrop-blur-md sm:w-[225px]">
+                <div className="flex items-center justify-between">
+                  <span className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-sm font-black tracking-tight text-transparent">
+                    KART ARENA
+                  </span>
+                </div>
+
+                <input
+                  type="text"
+                  value={profile.name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  maxLength={16}
+                  placeholder="Your name..."
+                  className="w-full rounded-lg border border-white/30 bg-slate-950/65 px-2.5 py-1 text-[11px] font-bold text-white outline-none placeholder:text-white/40 focus:border-cyan-400"
+                />
+
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/15 bg-slate-950/55 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('deathmatch')}
+                    className={
+                      matchRules === 'deathmatch'
+                        ? 'rounded-lg bg-cyan-400/90 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase'
+                        : 'rounded-lg py-1 text-[8px] font-bold tracking-wider text-white/70 uppercase'
+                    }
+                  >
+                    Deathmatch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('elimination')}
+                    className={
+                      matchRules === 'elimination'
+                        ? 'rounded-lg bg-rose-500/90 py-1 text-[8px] font-black tracking-wider text-white uppercase'
+                        : 'rounded-lg py-1 text-[8px] font-bold tracking-wider text-white/70 uppercase'
+                    }
+                  >
+                    Elimination
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-6 gap-1">
+                  {KART_SKINS.map((skin) => {
+                    const selected = profile.selectedSkinId === skin.id;
+                    return (
+                      <button
+                        key={skin.id}
+                        type="button"
+                        onClick={() => handleSelectSkin(skin)}
+                        aria-label={`Select ${skin.name}`}
+                        className={
+                          selected
+                            ? 'relative h-5 overflow-hidden rounded-md border-2 border-white ring-1 ring-cyan-300'
+                            : 'relative h-5 overflow-hidden rounded-md border border-white/30 opacity-85'
+                        }
+                        style={{ backgroundColor: skin.cssBody }}
+                      >
+                        <span
+                          className="absolute right-0 bottom-0 left-0 h-1.5"
+                          style={{ backgroundColor: skin.cssAccent }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-4 gap-1">
+                  {DRIVER_TOPPERS.map((topper) => {
+                    const active = profile.selectedTopperId === topper.id;
+                    return (
+                      <button
+                        key={topper.id}
+                        type="button"
+                        onClick={() => handleSelectTopper(topper.id)}
+                        className={
+                          active
+                            ? 'flex items-center justify-center rounded-lg border border-cyan-300 bg-cyan-400/25 py-1 text-cyan-100'
+                            : 'flex items-center justify-center rounded-lg border border-white/20 bg-white/5 py-1 text-white/75'
+                        }
+                      >
+                        <TopperIcon id={topper.id} className="h-3 w-3" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={handleOpenFriends}
+                    className="rounded-lg border border-cyan-300/60 bg-cyan-500/20 py-1 text-[8px] font-black tracking-wider text-cyan-100 uppercase"
+                  >
+                    Friends
+                  </button>
+                  <button
+                    type="button"
+                    disabled={adBusy}
+                    onClick={handleRewardFreeCoins}
+                    className="rounded-lg border border-amber-300/70 bg-amber-500/25 py-1 text-[8px] font-black tracking-wider text-amber-200 uppercase disabled:opacity-50"
+                  >
+                    {adBusy ? 'Ad...' : '+100 Coins'}
+                  </button>
+                </div>
+              </div>
+
+              {/* PUBG-Style Bottom-Right Big START / PLAY Button */}
+              <button
+                type="button"
+                onClick={handlePlay}
+                className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border-2 border-amber-100/80 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-6 py-3 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] active:scale-95"
+              >
+                <span className="text-base font-black tracking-widest uppercase">PLAY</span>
+                <span className="text-[8px] font-extrabold tracking-widest uppercase opacity-75">
+                  {matchRules === 'elimination' ? 'Elimination' : 'Deathmatch'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop Left-Sidebar (>= 768px) */}
+          <div
+            className="pointer-events-none fixed inset-0 z-20 hidden items-center justify-start overflow-y-auto p-5 pl-6 md:flex"
+            style={{
+              paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+              paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+              paddingLeft: 'max(1.25rem, env(safe-area-inset-left))',
+            }}
+          >
           <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/70 p-5 text-white shadow-2xl backdrop-blur-md">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-amber-300 ring-1 ring-amber-300/60">
@@ -1092,7 +1268,8 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
