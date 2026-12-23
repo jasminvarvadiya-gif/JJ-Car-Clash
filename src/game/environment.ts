@@ -461,26 +461,6 @@ export class ValleyEnvironment {
     outerFloor.position.y = -0.3;
     this.group.add(outerFloor);
 
-    // Subtle stadium center ring & battle guide markings seated on terrain height
-    const whiteLineMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    });
-    const ringGeo = new THREE.RingGeometry(19.2, 20.8, 64);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ring = new THREE.Mesh(ringGeo, whiteLineMat);
-    ring.position.y = getGroundHeight(0, 0) + 0.08;
-    this.group.add(ring);
-
-    const centerDotGeo = new THREE.CircleGeometry(2.8, 24);
-    centerDotGeo.rotateX(-Math.PI / 2);
-    const centerDot = new THREE.Mesh(centerDotGeo, whiteLineMat);
-    centerDot.position.y = getGroundHeight(0, 0) + 0.08;
-    this.group.add(centerDot);
-
     // 1b. Grand Central Landmark: Stone/Wood Victory Arch + Dual-Sided Jump Ramp!
     const archGroup = new THREE.Group();
     const pillarMat = new THREE.MeshStandardMaterial({
