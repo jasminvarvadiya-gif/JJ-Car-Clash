@@ -6,6 +6,7 @@ export type AnalyticsMode = 'quick' | 'private';
 export interface SessionRecord {
   session_id: string;
   player_name: string;
+  ip: string;
   device: AnalyticsDevice;
   country: string;
   city: string;
@@ -121,29 +122,40 @@ async function lookupGeo(ip: string): Promise<{ country: string; city: string }>
 async function upsertSupabaseSession(rec: SessionRecord): Promise<void> {
   const cfg = getSupabaseConfig();
   if (!cfg) return;
+  const basePayload = {
+    session_id: rec.session_id,
+    player_name: rec.player_name,
+    device: rec.device,
+    country: rec.country,
+    city: rec.city,
+    referrer: rec.referrer,
+    mode: rec.mode,
+    room_code: rec.room_code,
+    weather: rec.weather,
+    joined_at: rec.joined_at,
+    left_at: rec.left_at,
+    duration_sec: rec.duration_sec,
+  };
+  const headers = {
+    apikey: cfg.key,
+    Authorization: `Bearer ${cfg.key}`,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates',
+  };
   try {
-    await fetch(`${cfg.url}/rest/v1/sessions`, {
+    const res = await fetch(`${cfg.url}/rest/v1/sessions`, {
       method: 'POST',
-      headers: {
-        apikey: cfg.key,
-        Authorization: `Bearer ${cfg.key}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates',
-      },
-      body: JSON.stringify({
-        session_id: rec.session_id,
-        device: rec.device,
-        country: rec.country,
-        city: rec.city,
-        referrer: rec.referrer,
-        mode: rec.mode,
-        room_code: rec.room_code,
-        weather: rec.weather,
-        joined_at: rec.joined_at,
-        left_at: rec.left_at,
-        duration_sec: rec.duration_sec,
-      }),
+      headers,
+      body: JSON.stringify({ ...basePayload, ip: rec.ip }),
     });
+    if (!res.ok) {
+      // Fallback if the `ip` column hasn't been added in Supabase yet
+      await fetch(`${cfg.url}/rest/v1/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(basePayload),
+      });
+    }
   } catch (err) {
     console.warn('[Analytics] Supabase upsert skipped:', err);
   }
@@ -167,6 +179,7 @@ async function fetchSupabaseSessions(limit = 500): Promise<SessionRecord[] | nul
     return rows.map((r) => ({
       session_id: String(r.session_id || ''),
       player_name: String(r.player_name || 'Racer'),
+      ip: String(r.ip || 'Unknown'),
       device: r.device === 'mobile' ? 'mobile' : 'desktop',
       country: String(r.country || 'Unknown'),
       city: String(r.city || 'Unknown'),
@@ -203,6 +216,7 @@ export async function startAnalyticsSession(params: {
   const rec: SessionRecord = {
     session_id: sessionId,
     player_name: (params.playerName || 'Racer').trim().slice(0, 16) || 'Racer',
+    ip: (params.ip || '').trim() || 'Unknown',
     device,
     country: geo.country,
     city: geo.city,

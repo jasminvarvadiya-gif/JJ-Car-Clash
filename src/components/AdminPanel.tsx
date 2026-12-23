@@ -4,6 +4,7 @@ import { getAnalyticsApiBase } from '../game/analyticsClient';
 interface SessionRow {
   session_id: string;
   player_name: string;
+  ip?: string;
   device: 'mobile' | 'desktop';
   country: string;
   city: string;
@@ -380,10 +381,12 @@ export function AdminPanel() {
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="border-b border-stone-200 bg-[#FAF9F6] text-[10px] font-black tracking-wider text-stone-500 uppercase">
                 <tr>
                   <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Player</th>
+                  <th className="px-4 py-2.5">IP Address</th>
                   <th className="px-4 py-2.5">Location</th>
                   <th className="px-4 py-2.5">Source</th>
                   <th className="px-4 py-2.5">Device</th>
@@ -407,6 +410,12 @@ export function AdminPanel() {
                           {s.active ? 'Live' : 'Ended'}
                         </span>
                       </td>
+                      <td className="px-4 py-2.5 font-bold text-slate-900">
+                        {s.player_name || 'Racer'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-stone-600">
+                        {s.ip || 'Unknown'}
+                      </td>
                       <td className="px-4 py-2.5 font-semibold text-slate-800">
                         {s.city && s.city !== 'Unknown' ? `${s.city}, ${s.country}` : s.country}
                       </td>
@@ -429,7 +438,7 @@ export function AdminPanel() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-stone-400">
+                    <td colSpan={9} className="px-4 py-8 text-center text-stone-400">
                       No sessions recorded yet. Open the game to start tracking!
                     </td>
                   </tr>
