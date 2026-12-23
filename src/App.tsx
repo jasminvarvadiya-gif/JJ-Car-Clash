@@ -31,7 +31,6 @@ import {
   CoinIcon,
   CrateIcon,
   FilmIcon,
-  KartMiniIcon,
   LeafIcon,
   PlusIcon,
   RotateDeviceIcon,
@@ -181,7 +180,7 @@ export function App() {
   const [spectatingName, setSpectatingName] = useState<string | null>(null);
   const [zoneShrinking, setZoneShrinking] = useState(false);
   const [outsideZone, setOutsideZone] = useState(false);
-  const [activeWeather, setActiveWeather] = useState<WeatherType>('MORNING');
+  const [activeWeather, setActiveWeather] = useState<WeatherType>('WINTER');
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [roomIsHost, setRoomIsHost] = useState(false);
@@ -471,6 +470,8 @@ export function App() {
     );
   };
 
+  const [showCustomizePreview, setShowCustomizePreview] = useState(false);
+
   const handleSelectSkin = (skin: KartSkin) => {
     updateProfile((p) => ({ ...p, selectedSkinId: skin.id }));
     controllerRef.current?.setPlayerAppearance(
@@ -478,6 +479,8 @@ export function App() {
       skin,
       profileRef.current.selectedTopperId
     );
+    setShowCustomizePreview(true);
+    controllerRef.current?.setMenuPreviewVisible(true);
   };
 
   const handleSelectTopper = (topperId: TopperId) => {
@@ -488,6 +491,8 @@ export function App() {
       skin,
       topperId
     );
+    setShowCustomizePreview(true);
+    controllerRef.current?.setMenuPreviewVisible(true);
   };
 
   const handleChangeMatchRules = (rules: MatchRules) => {
@@ -512,6 +517,7 @@ export function App() {
     setMatchCoinsEarned(0);
     setReviveUsed(false);
     setCoinsDoubled(false);
+    setShowCustomizePreview(false);
     setScreen('playing');
     controllerRef.current?.startMatch();
     void trackAnalyticsJoin({
@@ -608,6 +614,7 @@ export function App() {
 
   const handleReturnToMenu = () => {
     setMatchOver(null);
+    setShowCustomizePreview(false);
     setScreen('menu');
     controllerRef.current?.returnToMenu();
   };
@@ -617,33 +624,47 @@ export function App() {
     if (typeof nextMuted === 'boolean') setMuted(nextMuted);
   };
 
-  const bindTouch = (key: 'left' | 'right' | 'gas' | 'drift' | 'fire') => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      controllerRef.current?.setTouchInput({ [key]: true });
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      controllerRef.current?.setTouchInput({ [key]: false });
-    },
-    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      controllerRef.current?.setTouchInput({ [key]: false });
-    },
-    onPointerLeave: () => {
-      controllerRef.current?.setTouchInput({ [key]: false });
-    },
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  const [activeTouches, setActiveTouches] = useState<
+    Record<'left' | 'right' | 'gas' | 'brake' | 'drift' | 'fire', boolean>
+  >({
+    left: false,
+    right: false,
+    gas: false,
+    brake: false,
+    drift: false,
+    fire: false,
   });
+
+  const bindTouch = (key: 'left' | 'right' | 'gas' | 'brake' | 'drift' | 'fire') => {
+    const release = (e: React.SyntheticEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      controllerRef.current?.setTouchInput({ [key]: false });
+      setActiveTouches((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
+    };
+    return {
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore on browsers without pointer capture
+        }
+        controllerRef.current?.setTouchInput({ [key]: true });
+        setActiveTouches((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+      onLostPointerCapture: release,
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    };
+  };
 
   const hpPct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
 
   const timerUrgent = timeRemaining <= 30 && !matchOver && screen === 'playing';
-  const equippedSkin = getSkinById(profile.selectedSkinId);
 
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-sky-300 select-none touch-none">
+    <div className="relative h-[100vh] h-[100dvh] w-screen overflow-hidden bg-sky-300 select-none touch-none [-webkit-touch-callout:none]">
       {/* Ultra-fast Loading Screen with CrazyGames SDK v3 loadingStart/loadingStop hooks */}
       <LoadingScreen
         visible={isLoading}
@@ -815,12 +836,17 @@ export function App() {
         </div>
       )}
 
-      {/* ===================== UNIFIED PRE-MATCH MENU ===================== */}
+      {/* ===================== CLEAN NORMAL MAIN MENU ===================== */}
       {screen === 'menu' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between gap-4 overflow-y-auto p-4 sm:p-6 lg:flex-row lg:items-center">
-          {/* Left/Center Column: Quick Start */}
-          <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/60 p-5 text-white shadow-2xl backdrop-blur-md lg:ml-6">
-            <div className="flex items-center justify-between">
+        <div
+          className={
+            showCustomizePreview
+              ? 'pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:justify-start sm:p-6 sm:pl-8'
+              : 'pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:p-6'
+          }
+        >
+          <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/70 p-5 text-white shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-amber-300 ring-1 ring-amber-300/60">
                 <CoinIcon className="h-3.5 w-3.5" />
                 <span className="font-mono">{profile.coins}</span>
@@ -851,18 +877,25 @@ export function App() {
                       : 'Offline Mode'}
                 </span>
               </span>
-              <span className="text-[11px] font-bold tracking-wider text-cyan-200 uppercase">
-                Live Preview
-              </span>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex cursor-pointer items-center gap-1 rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-white transition hover:bg-white/20"
+              >
+                {muted ? (
+                  <VolumeOffIcon className="h-3.5 w-3.5 text-rose-300" />
+                ) : (
+                  <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
+                )}
+                <span>{muted ? 'Muted' : 'SFX'}</span>
+              </button>
             </div>
 
-            <div>
-              <h1 className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-4xl font-black tracking-tight text-transparent drop-shadow">
+            <div className="text-center">
+              <h1 className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-3xl font-black tracking-tight text-transparent drop-shadow sm:text-4xl">
                 KART ARENA
               </h1>
-              <p className="mt-0.5 text-xs font-semibold tracking-widest text-sky-100/90 uppercase">
-                3D Battle Stadium
-              </p>
             </div>
 
             <div>
@@ -921,49 +954,8 @@ export function App() {
               Play With Friends (Room Code)
             </button>
 
-            {/* Quick 3-Step Visual Battle Guide */}
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/15 bg-slate-950/50 p-2.5 text-center">
-              <div className="flex flex-col items-center gap-0.5">
-                <KartMiniIcon className="h-4 w-4 text-cyan-300" />
-                <span className="text-[10px] font-black text-cyan-200">1. Drive</span>
-                <span className="text-[9px] text-white/70">Space = Boost</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 border-x border-white/10 px-1">
-                <CrateIcon className="h-4 w-4 text-amber-300" />
-                <span className="text-[10px] font-black text-amber-200">2. Grab ?</span>
-                <span className="text-[9px] text-white/70">Get Weapons</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5">
-                <BlastIcon className="h-4 w-4 text-rose-400" />
-                <span className="text-[10px] font-black text-rose-300">3. Blast</span>
-                <span className="text-[9px] text-white/70">Most Kills Wins</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right-Side Compact Panel: CUSTOMIZE */}
-          <div className="pointer-events-auto flex w-full flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/65 p-5 text-white shadow-2xl backdrop-blur-md lg:mr-4 lg:w-76">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-black tracking-widest text-amber-300 uppercase">
-                Customize
-              </h2>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-white/20"
-              >
-                {muted ? <VolumeOffIcon className="h-3.5 w-3.5 text-rose-300" /> : <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />}
-                <span>{muted ? 'Muted' : 'SFX On'}</span>
-              </button>
-            </div>
-
-            {/* Kart Paint Swatches */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-sky-100">
-                <span>Paint</span>
-                <span className="text-white/75">{equippedSkin.name}</span>
-              </div>
+            {/* Compact Paint & Topper row */}
+            <div className="flex flex-col gap-2.5 border-t border-white/15 pt-3">
               <div className="grid grid-cols-6 gap-2">
                 {KART_SKINS.map((skin) => {
                   const selected = profile.selectedSkinId === skin.id;
@@ -976,24 +968,20 @@ export function App() {
                       aria-label={`Select ${skin.name}`}
                       className={
                         selected
-                          ? 'relative h-9 cursor-pointer overflow-hidden rounded-xl border-2 border-white ring-2 ring-cyan-300 transition scale-105'
-                          : 'relative h-9 cursor-pointer overflow-hidden rounded-xl border border-white/35 opacity-85 transition hover:opacity-100 hover:scale-105'
+                          ? 'relative h-8 cursor-pointer overflow-hidden rounded-xl border-2 border-white ring-2 ring-cyan-300 transition scale-105'
+                          : 'relative h-8 cursor-pointer overflow-hidden rounded-xl border border-white/35 opacity-85 transition hover:opacity-100 hover:scale-105'
                       }
                       style={{ backgroundColor: skin.cssBody }}
                     >
                       <span
-                        className="absolute right-0 bottom-0 left-0 h-2.5"
+                        className="absolute right-0 bottom-0 left-0 h-2"
                         style={{ backgroundColor: skin.cssAccent }}
                       />
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Driver Topper / Hat Selector */}
-            <div>
-              <div className="mb-1.5 text-[11px] font-bold text-sky-100">Driver Topper</div>
               <div className="grid grid-cols-4 gap-1.5">
                 {DRIVER_TOPPERS.map((topper) => {
                   const active = profile.selectedTopperId === topper.id;
@@ -1004,151 +992,26 @@ export function App() {
                       onClick={() => handleSelectTopper(topper.id)}
                       className={
                         active
-                          ? 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-cyan-300 bg-cyan-400/25 py-2 text-cyan-100 shadow transition'
-                          : 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-white/20 bg-white/5 py-2 text-white/80 transition hover:bg-white/15'
+                          ? 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-cyan-300 bg-cyan-400/25 py-1.5 text-cyan-100 shadow transition'
+                          : 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-white/20 bg-white/5 py-1.5 text-white/80 transition hover:bg-white/15'
                       }
                     >
-                      <TopperIcon id={topper.id} className="h-4 w-4" />
-                      <span className="text-[10px] font-bold">{topper.name}</span>
+                      <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
+                      <span className="text-[9px] font-bold">{topper.name}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Arena Mode Badge + Rewarded Free Coins Button */}
-            <button
-              type="button"
-              disabled={adBusy}
-              onClick={handleRewardFreeCoins}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-300/75 bg-gradient-to-r from-amber-500/30 to-yellow-400/25 px-3 py-2 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
-            >
-              <FilmIcon className="h-4 w-4" />
-              <span>{adBusy ? 'Loading Ad...' : 'Free Coins (+100)'}</span>
-            </button>
-
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
-              <span>6-Player Battle Arena</span>
-            </div>
-
-            {/* Weapons Cheat Sheet (all 7 weapons + Shield) */}
-            <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/15 bg-slate-950/45 p-2 text-center">
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="rocket" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-orange-200">Rocket</span>
-                <span className="text-[8px] text-white/60">60 DMG</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="homing" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-fuchsia-200">Homing</span>
-                <span className="text-[8px] text-white/60">50 DMG</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="emp" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-sky-200">EMP</span>
-                <span className="text-[8px] text-white/60">Slow AoE</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="disc" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-yellow-200">Disc</span>
-                <span className="text-[8px] text-white/60">3× Bounce</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="spread" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-rose-200">Spread</span>
-                <span className="text-[8px] text-white/60">5×20 DMG</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="mg" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-amber-200">MG ×15</span>
-                <span className="text-[8px] text-white/60">12 DMG</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="mine" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-rose-300">Mine</span>
-                <span className="text-[8px] text-white/60">70 DMG</span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 py-0.5">
-                <WeaponIcon type="shield" className="h-4 w-4" />
-                <span className="text-[9px] font-bold text-cyan-200">Shield</span>
-                <span className="text-[8px] text-white/60">5s Block</span>
-              </div>
-            </div>
-
-            {/* Visual Keycap Controls (instant read, zero reading needed) */}
-            <div className="flex items-end justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/55 px-3 py-2.5">
-              {/* Mini WASD / Arrow keycap cluster */}
-              <div className="flex flex-col items-center gap-1">
-                <kbd className="flex h-6 w-6 items-center justify-center rounded-md border border-white/30 border-b-[3px] border-b-slate-500 bg-slate-800 font-mono text-[10px] font-black text-white shadow">
-                  W
-                </kbd>
-                <div className="flex gap-1">
-                  <kbd className="flex h-6 w-6 items-center justify-center rounded-md border border-white/30 border-b-[3px] border-b-slate-500 bg-slate-800 font-mono text-[10px] font-black text-white shadow">
-                    A
-                  </kbd>
-                  <kbd className="flex h-6 w-6 items-center justify-center rounded-md border border-white/30 border-b-[3px] border-b-slate-500 bg-slate-800 font-mono text-[10px] font-black text-white shadow">
-                    S
-                  </kbd>
-                  <kbd className="flex h-6 w-6 items-center justify-center rounded-md border border-white/30 border-b-[3px] border-b-slate-500 bg-slate-800 font-mono text-[10px] font-black text-white shadow">
-                    D
-                  </kbd>
-                </div>
-              </div>
-
-              {/* Wide Spacebar Drift/Boost keycap */}
-              <div className="flex flex-col items-center gap-1">
-                <BoltIcon className="h-3.5 w-3.5 text-amber-300" />
-                <kbd className="flex h-6 w-16 items-center justify-center rounded-md border border-amber-200/80 border-b-[3px] border-b-amber-700 bg-amber-400 font-mono text-[9px] font-black tracking-wider text-slate-950 shadow">
-                  SPACE
-                </kbd>
-              </div>
-
-              {/* Fire keycap + Right-Click mouse icon */}
-              <div className="flex flex-col items-center gap-1">
-                <BlastIcon className="h-3.5 w-3.5 text-rose-400" />
-                <div className="flex items-center gap-1">
-                  <kbd className="flex h-6 w-6 items-center justify-center rounded-md border border-rose-200/80 border-b-[3px] border-b-rose-800 bg-rose-400 font-mono text-[10px] font-black text-slate-950 shadow">
-                    F
-                  </kbd>
-                  <span
-                    className="flex h-6 w-5 items-center justify-center rounded-md border border-white/25 bg-slate-800 shadow"
-                    title="Right Click"
-                  >
-                    <svg viewBox="0 0 20 26" className="h-4 w-3.5" fill="none">
-                      <rect
-                        x="2"
-                        y="2"
-                        width="16"
-                        height="22"
-                        rx="7"
-                        stroke="rgba(255,255,255,0.65)"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M17 9C17 5.134 13.866 2 10 2V11H17V9Z"
-                        fill="#fb7185"
-                      />
-                      <line
-                        x1="10"
-                        y1="2"
-                        x2="10"
-                        y2="11"
-                        stroke="rgba(255,255,255,0.75)"
-                        strokeWidth="1.5"
-                      />
-                      <line
-                        x1="3"
-                        y1="11"
-                        x2="17"
-                        y2="11"
-                        stroke="rgba(255,255,255,0.55)"
-                        strokeWidth="1.5"
-                      />
-                    </svg>
-                  </span>
-                </div>
-              </div>
+              <button
+                type="button"
+                disabled={adBusy}
+                onClick={handleRewardFreeCoins}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-300/75 bg-gradient-to-r from-amber-500/30 to-yellow-400/25 px-3 py-2 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+              >
+                <FilmIcon className="h-4 w-4" />
+                <span>{adBusy ? 'Loading Ad...' : 'Free Coins (+100)'}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1188,16 +1051,16 @@ export function App() {
                 )}
               </button>
             </div>
-            <div className="pointer-events-none flex items-center gap-1 rounded-lg border border-white/20 bg-slate-900/70 px-2 py-0.5 text-[9px] font-black tracking-[0.14em] text-sky-200 uppercase shadow backdrop-blur-md">
+            <div className="pointer-events-none hidden items-center gap-1 rounded-lg border border-white/20 bg-slate-900/70 px-2 py-0.5 text-[9px] font-black tracking-[0.14em] text-sky-200 uppercase shadow backdrop-blur-md sm:flex">
               <span>{matchRules === 'elimination' ? 'ELIMINATION MODE' : 'DEATHMATCH'}</span>
               <span className="text-white/30">·</span>
               <WeatherIcon type={activeWeather} className="h-3 w-3 text-cyan-200" />
               <span>{activeWeather === 'EVENING' ? 'SUNSET' : activeWeather === 'WINTER' ? 'SNOW' : activeWeather}</span>
             </div>
 
-            {/* Subtle Kill Feed (desktop/tablet) */}
+            {/* Subtle Kill Feed (desktop/tablet only) */}
             {killFeed.length > 0 && (
-              <div className="pointer-events-none mt-1 hidden flex-col gap-1 sm:flex">
+              <div className="pointer-events-none mt-1 hidden flex-col gap-1 md:flex">
                 {killFeed.map((item) => (
                   <div
                     key={item.id}
@@ -1229,9 +1092,15 @@ export function App() {
             >
               {formatTime(timeRemaining)}
             </div>
-            <div className="rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md">
-              {gameMode === 'private' && roomCode ? `ROOM: ${roomCode}` : 'PUBLIC'}
-            </div>
+            {(gameMode === 'private' && roomCode) ? (
+              <div className="rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md">
+                ROOM: {roomCode}
+              </div>
+            ) : (
+              <div className="hidden rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md sm:block">
+                PUBLIC
+              </div>
+            )}
             {matchRules === 'elimination' && zoneShrinking && !matchOver && (
               <span className="animate-pulse flex items-center gap-1 rounded-full border border-rose-300/70 bg-rose-600/85 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-white uppercase shadow">
                 <WarningIcon className="h-3 w-3" />
@@ -1259,7 +1128,7 @@ export function App() {
             >
               <SettingsIcon className="h-4 w-4" />
             </button>
-            <div className="pointer-events-none hidden sm:block">
+            <div className="pointer-events-none hidden md:block">
               <MiniMap getState={getMiniMapState} size={108} />
             </div>
           </div>
@@ -1359,7 +1228,7 @@ export function App() {
             <div
               className={
                 isTouchDevice
-                  ? 'pointer-events-none fixed bottom-3 left-1/2 z-10 flex w-[min(320px,62vw)] -translate-x-1/2 flex-col items-center gap-1 sm:w-[340px]'
+                  ? 'pointer-events-none fixed bottom-[164px] left-1/2 z-10 flex w-[min(320px,92vw)] -translate-x-1/2 flex-col items-center gap-1 sm:bottom-2.5 sm:w-[clamp(220px,36vw,300px)]'
                   : 'pointer-events-none fixed bottom-3.5 left-1/2 z-10 flex w-[min(360px,92vw)] -translate-x-1/2 flex-col items-center gap-1.5'
               }
               style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -1379,7 +1248,7 @@ export function App() {
                 </div>
               )}
 
-              <div className="flex w-full flex-col gap-2 rounded-2xl border border-white/25 bg-slate-900/80 p-2.5 text-white shadow-[0_10px_32px_rgba(2,6,23,0.65)] backdrop-blur-md">
+              <div className="flex w-full flex-col gap-1.5 rounded-2xl border border-white/25 bg-slate-900/80 p-2 text-white shadow-[0_10px_32px_rgba(2,6,23,0.65)] backdrop-blur-md sm:gap-2 sm:p-2.5">
                 {/* Top Row: HP label + 10-Block Segmented Health Bar + numeric HP */}
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-black tracking-widest text-white/85 uppercase">
@@ -1476,71 +1345,103 @@ export function App() {
             <>
               {/* Bottom-Left: Two large circular chevron steering buttons */}
               <div
-                className="fixed bottom-4 left-3 z-20 flex items-center gap-2.5 touch-none sm:left-4"
+                className="fixed bottom-3 left-2.5 z-20 flex items-center gap-3 touch-none sm:bottom-4 sm:left-4 sm:gap-3.5"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)' }}
               >
                 <button
                   type="button"
                   {...bindTouch('left')}
                   aria-label="Steer Left"
-                  className="flex h-14 w-14 touch-none items-center justify-center rounded-full border border-white/45 bg-slate-900/60 text-white shadow-xl backdrop-blur-md transition active:scale-95 active:bg-white/30 sm:h-16 sm:w-16"
+                  className={
+                    activeTouches.left
+                      ? 'flex h-16 w-16 scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                      : 'flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                  }
                 >
-                  <ChevronLeftIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                  <ChevronLeftIcon className="h-8 w-8 sm:h-9 sm:w-9" />
                 </button>
                 <button
                   type="button"
                   {...bindTouch('right')}
                   aria-label="Steer Right"
-                  className="flex h-14 w-14 touch-none items-center justify-center rounded-full border border-white/45 bg-slate-900/60 text-white shadow-xl backdrop-blur-md transition active:scale-95 active:bg-white/30 sm:h-16 sm:w-16"
+                  className={
+                    activeTouches.right
+                      ? 'flex h-16 w-16 scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                      : 'flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                  }
                 >
-                  <ChevronRightIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                  <ChevronRightIcon className="h-8 w-8 sm:h-9 sm:w-9" />
                 </button>
               </div>
 
-              {/* Bottom-Right: GAS + AUTO-GAS above, DRIFT bottom-left, large glowing cyan FIRE */}
+              {/* Bottom-Right: GAS + BRAKE + AUTO-GAS above, DRIFT bottom-left, large glowing cyan FIRE */}
               <div
-                className="fixed right-3 bottom-4 z-20 flex flex-col items-end gap-2 touch-none sm:right-4"
+                className="fixed right-2.5 bottom-3 z-20 flex flex-col items-end gap-2 touch-none sm:right-4 sm:bottom-4 sm:gap-2.5"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 sm:gap-2.5">
                   <button
                     type="button"
                     onClick={() => setAutoGas((g) => !g)}
                     className={
                       autoGas
-                        ? 'flex h-7 items-center justify-center rounded-full border border-amber-300/80 bg-amber-400/80 px-2.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow backdrop-blur-md active:scale-95'
-                        : 'flex h-7 items-center justify-center rounded-full border border-white/35 bg-slate-900/70 px-2.5 text-[9px] font-bold tracking-wider text-white/80 uppercase shadow backdrop-blur-md active:scale-95'
+                        ? 'flex h-8 items-center justify-center rounded-full border border-amber-300/85 bg-amber-400/85 px-3 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow backdrop-blur-md active:scale-95'
+                        : 'flex h-8 items-center justify-center rounded-full border border-white/40 bg-slate-900/75 px-3 text-[10px] font-bold tracking-wider text-white/85 uppercase shadow backdrop-blur-md active:scale-95'
                     }
                   >
                     AUTO-GAS
                   </button>
                   <button
                     type="button"
+                    {...bindTouch('brake')}
+                    aria-label="Brake or Reverse"
+                    className={
+                      activeTouches.brake
+                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-rose-200 bg-rose-500/75 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(244,63,94,0.7)] backdrop-blur-md sm:h-15 sm:w-15'
+                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-rose-300/80 bg-rose-500/45 text-[10px] font-black tracking-wider text-rose-100 uppercase shadow-lg backdrop-blur-md sm:h-15 sm:w-15'
+                    }
+                  >
+                    BRAKE
+                  </button>
+                  <button
+                    type="button"
                     {...bindTouch('gas')}
-                    className="flex h-12 w-12 touch-none items-center justify-center rounded-full border border-amber-300/80 bg-amber-500/45 text-[10px] font-black tracking-wider text-amber-100 uppercase shadow-lg backdrop-blur-md active:scale-95 active:bg-amber-400/70 sm:h-14 sm:w-14"
+                    className={
+                      activeTouches.gas
+                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400/80 text-[11px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_20px_rgba(251,191,36,0.75)] backdrop-blur-md sm:h-16 sm:w-16'
+                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-amber-300/85 bg-amber-500/50 text-[11px] font-black tracking-wider text-amber-100 uppercase shadow-lg backdrop-blur-md sm:h-16 sm:w-16'
+                    }
                   >
                     GAS
                   </button>
                 </div>
-                <div className="flex items-end gap-2.5">
+                <div className="flex items-end gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     {...bindTouch('drift')}
-                    className="flex h-12 w-12 touch-none items-center justify-center rounded-full border border-white/45 bg-slate-900/65 text-[9px] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md active:scale-95 active:bg-white/30 sm:h-14 sm:w-14"
+                    className={
+                      activeTouches.drift
+                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-sky-200 bg-sky-500/70 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(56,189,248,0.7)] backdrop-blur-md sm:h-16 sm:w-16'
+                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-[10px] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md sm:h-16 sm:w-16'
+                    }
                   >
                     DRIFT
                   </button>
                   <button
                     type="button"
                     {...bindTouch('fire')}
-                    className="flex h-16 w-16 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/90 bg-cyan-500/45 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md active:scale-95 active:bg-cyan-400/70 sm:h-20 sm:w-20"
+                    className={
+                      activeTouches.fire
+                        ? 'flex h-[74px] w-[74px] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-100 bg-cyan-400/85 text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.9)] backdrop-blur-md sm:h-[84px] sm:w-[84px]'
+                        : 'flex h-[74px] w-[74px] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/95 bg-cyan-500/50 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md sm:h-[84px] sm:w-[84px]'
+                    }
                   >
                     {weapon ? (
-                      <WeaponIcon type={weapon.type} className="h-6 w-6 sm:h-7 sm:w-7" />
+                      <WeaponIcon type={weapon.type} className="h-7 w-7 sm:h-8 sm:w-8" />
                     ) : (
-                      <BlastIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+                      <BlastIcon className="h-7 w-7 sm:h-8 sm:w-8" />
                     )}
-                    <span className="text-[9px] font-black tracking-widest uppercase">
+                    <span className="text-[10px] font-black tracking-widest uppercase">
                       FIRE
                     </span>
                   </button>

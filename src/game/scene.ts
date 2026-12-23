@@ -32,7 +32,6 @@ import { createNetworkAdapter, interpolateAngle, type NetworkAdapter } from './n
 import {
   WEATHER_PRESETS,
   WeatherSystem,
-  pickRandomWeather,
   type WeatherType,
 } from './weather';
 import type { MatchRules, RoomKartSyncPayload, RoomPlayer } from './roomManager';
@@ -100,6 +99,7 @@ export interface TouchInputState {
   left: boolean;
   right: boolean;
   gas: boolean;
+  brake: boolean;
   drift: boolean;
   fire: boolean;
 }
@@ -165,6 +165,7 @@ export interface ArenaSceneController {
   syncRoomPlayers: (players: RoomPlayer[], localRoomPlayerId: string) => void;
   applyRemoteKartState: (state: RoomKartSyncPayload) => void;
   setPlayerAppearance: (name: string, skin: KartSkin, topper: TopperId) => void;
+  setMenuPreviewVisible: (visible: boolean) => void;
   setTouchInput: (input: Partial<TouchInputState>) => void;
   toggleMute: () => boolean;
   getMiniMapState: () => MiniMapState;
@@ -204,11 +205,17 @@ export function createArenaScene(
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.5, 520);
   camera.position.set(0, 8.5, -14);
 
+  const isMobileDevice =
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    width < 768;
+
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobileDevice,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.5 : 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -222,11 +229,12 @@ export function createArenaScene(
   hemiLight.position.set(0, 95, 0);
   scene.add(hemiLight);
 
+  const shadowMapSize = isMobileDevice ? 1024 : 2048;
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
   sunLight.position.set(66, 98, 52);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.mapSize.width = shadowMapSize;
+  sunLight.shadow.mapSize.height = shadowMapSize;
   sunLight.shadow.camera.near = 20;
   sunLight.shadow.camera.far = 260;
   const d = 88;
@@ -247,8 +255,8 @@ export function createArenaScene(
   const valley = new ValleyEnvironment(scene);
 
   // Dynamic Random Weather System (rain, monsoon, winter/snow, night, morning, sunset)
-  const weatherSys = new WeatherSystem(scene);
-  let activeWeather: WeatherType = 'MORNING';
+  const weatherSys = new WeatherSystem(scene, isMobileDevice);
+  let activeWeather: WeatherType = 'WINTER';
 
   const applyWeather = (type: WeatherType) => {
     activeWeather = type;
@@ -691,6 +699,7 @@ export function createArenaScene(
     isPlayer: true,
   });
   scene.add(playerRig.root);
+  playerRig.root.visible = false;
 
   const playerKart: KartEntity = {
     id: playerId,
@@ -733,8 +742,9 @@ export function createArenaScene(
   syncKartVisuals(playerKart, 0.016);
   karts.set(playerId, playerKart);
 
-  // Register local real player; BotManager automatically backfills 7 AI bots (MAX_PLAYERS = 8)
+  // Register local real player; BotManager automatically backfills AI bots (MAX_PLAYERS = 6)
   botManager.onPlayerJoin(playerId, initialName, initialSkin.bodyColor, true);
+  applyWeather('WINTER');
   emitLeaderboard();
   callbacks.onKillFeedChange?.([]);
   callbacks.onMatchOver?.(null);
@@ -746,6 +756,7 @@ export function createArenaScene(
     left: false,
     right: false,
     gas: false,
+    brake: false,
     drift: false,
     fire: false,
   };
@@ -794,16 +805,22 @@ export function createArenaScene(
   window.addEventListener('keydown', handleKeyDown, { passive: false });
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('mouseup', handleMouseUp);
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
   renderer.domElement.addEventListener('mousedown', handleMouseDown);
   renderer.domElement.addEventListener('contextmenu', handleContextMenu);
   window.addEventListener('blur', handleBlur);
 
   const getPlayerInput = (): KartInput => {
     const forward = keys.has('KeyW') || keys.has('ArrowUp') || touchState.gas;
-    const back = keys.has('KeyS') || keys.has('ArrowDown');
+    const back = keys.has('KeyS') || keys.has('ArrowDown') || touchState.brake;
     const left = keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left;
     const right = keys.has('KeyD') || keys.has('ArrowRight') || touchState.right;
-    const drift = keys.has('Space') || touchState.drift;
+    const drift =
+      keys.has('Space') ||
+      keys.has('ShiftLeft') ||
+      keys.has('ShiftRight') ||
+      touchState.drift;
     const fire = keys.has('KeyF') || keys.has('KeyE') || mouseFireDown || touchState.fire;
 
     return {
@@ -832,8 +849,8 @@ export function createArenaScene(
     effects.clear();
     pickups.reset();
 
-    // Restore weather atmosphere cleanly
-    applyWeather(pickRandomWeather());
+    // Christmas Snowfall weather active across matches
+    applyWeather('WINTER');
 
     let idx = 0;
     for (const kart of karts.values()) {
@@ -879,6 +896,7 @@ export function createArenaScene(
   const startMatch = () => {
     audio.unlock();
     inMenu = false;
+    playerKart.rig.root.visible = true;
     resetArenaEntities();
     audio.setMusicOverdrive(false);
     audio.startMusic();
@@ -888,19 +906,31 @@ export function createArenaScene(
   const restartMatch = () => {
     audio.unlock();
     inMenu = false;
+    playerKart.rig.root.visible = true;
     resetArenaEntities();
     audio.setMusicOverdrive(false);
     audio.startMusic();
     sdk.gameplayStart();
   };
 
+  let showMenuPreview = false;
+
   const returnToMenu = () => {
     inMenu = true;
+    showMenuPreview = false;
     matchEnded = false;
+    playerKart.rig.root.visible = false;
     audio.updateEngine(0, false);
     audio.setRainAmbience(0);
     audio.stopMusic();
     sdk.gameplayStop();
+  };
+
+  const setMenuPreviewVisible = (visible: boolean) => {
+    showMenuPreview = visible;
+    if (inMenu) {
+      playerKart.rig.root.visible = visible;
+    }
   };
 
   const setPlayerAppearance = (name: string, skin: KartSkin, topper: TopperId) => {
@@ -1625,19 +1655,32 @@ export function createArenaScene(
     // Update particles & camera shake
     const { shakeX, shakeY } = effects.update(dt);
 
-    // Camera: smooth showcase orbit around the player's actual 3D kart in main menu
+    // Camera: scenic overview by default in menu, or orbit around kart when customizing
     if (inMenu) {
-      menuOrbitAngle += dt * 0.42;
-      const orbitR = 7.6;
-      const focusX = playerKart.x;
-      const focusZ = playerKart.z;
-      const focusY = playerKart.groundY + 1.35;
-      camera.position.set(
-        focusX + Math.sin(menuOrbitAngle) * orbitR,
-        playerKart.groundY + 3.95,
-        focusZ + Math.cos(menuOrbitAngle) * orbitR
-      );
-      camera.lookAt(focusX, focusY, focusZ);
+      if (showMenuPreview) {
+        playerKart.rig.root.visible = true;
+        menuOrbitAngle += dt * 0.42;
+        const orbitR = 7.6;
+        const focusX = playerKart.x;
+        const focusZ = playerKart.z;
+        const focusY = playerKart.groundY + 1.35;
+        camera.position.set(
+          focusX + Math.sin(menuOrbitAngle) * orbitR,
+          playerKart.groundY + 3.95,
+          focusZ + Math.cos(menuOrbitAngle) * orbitR
+        );
+        camera.lookAt(focusX, focusY, focusZ);
+      } else {
+        playerKart.rig.root.visible = false;
+        menuOrbitAngle += dt * 0.18;
+        const orbitR = 54;
+        camera.position.set(
+          Math.sin(menuOrbitAngle) * orbitR,
+          26,
+          Math.cos(menuOrbitAngle) * orbitR
+        );
+        camera.lookAt(0, 4, 0);
+      }
     } else {
       // Camera follows local player, or automatically spectates an alive kart when eliminated
       let focusKart = playerKart;
@@ -1652,9 +1695,11 @@ export function createArenaScene(
         }
       }
 
-      const chaseDist =
+      const isPortraitView = camera.aspect < 1.0;
+      const baseChaseDist =
         focusKart.boostPadTimer > 0 ? 12.6 : focusKart.boostTimer > 0 ? 12.0 : 11.0;
-      const chaseHeight = focusKart.alive ? 6.0 : 11.5;
+      const chaseDist = isPortraitView ? baseChaseDist + 1.8 : baseChaseDist;
+      const chaseHeight = focusKart.alive ? (isPortraitView ? 6.6 : 6.0) : 11.5;
       const fwdX = Math.sin(focusKart.heading);
       const fwdZ = Math.cos(focusKart.heading);
 
@@ -1677,8 +1722,13 @@ export function createArenaScene(
       currentLookAt.lerp(desiredLookAt, lookLerp);
       camera.lookAt(currentLookAt);
 
+      const baseFov = isPortraitView ? 74 : 60;
       const targetFov =
-        focusKart.boostPadTimer > 0 ? 68 : focusKart.boostTimer > 0 ? 65 : 60;
+        focusKart.boostPadTimer > 0
+          ? baseFov + 8
+          : focusKart.boostTimer > 0
+            ? baseFov + 5
+            : baseFov;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, rawDt * 8));
         camera.updateProjectionMatrix();
@@ -1783,6 +1833,8 @@ export function createArenaScene(
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);
     window.removeEventListener('mouseup', handleMouseUp);
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('touchstart', unlockAudioOnce);
     renderer.domElement.removeEventListener('mousedown', handleMouseDown);
     renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
     window.removeEventListener('blur', handleBlur);
@@ -1827,6 +1879,7 @@ export function createArenaScene(
     syncRoomPlayers,
     applyRemoteKartState,
     setPlayerAppearance,
+    setMenuPreviewVisible,
     setTouchInput,
     toggleMute,
     getMiniMapState,

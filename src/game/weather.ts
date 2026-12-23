@@ -237,14 +237,20 @@ export class WeatherSystem {
   private thunderTimer = 9;
   private lightningFlash = 0;
   private time = 0;
+  private rainCount: number;
+  private snowCount: number;
+  private ripplePoolSize: number;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, isMobile = false) {
     this.scene = scene;
+    this.rainCount = isMobile ? Math.round(RAIN_COUNT * 0.55) : RAIN_COUNT;
+    this.snowCount = isMobile ? Math.round(SNOW_COUNT * 0.55) : SNOW_COUNT;
+    this.ripplePoolSize = isMobile ? Math.round(RIPPLE_POOL_SIZE * 0.5) : RIPPLE_POOL_SIZE;
 
     // 1. Rain streaks (1 single LineSegments draw call)
-    this.rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
-    this.rainOffsets = new Float32Array(RAIN_COUNT * 3);
-    for (let i = 0; i < RAIN_COUNT; i++) {
+    this.rainPositions = new Float32Array(this.rainCount * 2 * 3);
+    this.rainOffsets = new Float32Array(this.rainCount * 3);
+    for (let i = 0; i < this.rainCount; i++) {
       this.rainOffsets[i * 3] = (Math.random() - 0.5) * VOLUME_W;
       this.rainOffsets[i * 3 + 1] = Math.random() * VOLUME_H;
       this.rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * VOLUME_W;
@@ -272,7 +278,7 @@ export class WeatherSystem {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    for (let i = 0; i < RIPPLE_POOL_SIZE; i++) {
+    for (let i = 0; i < this.ripplePoolSize; i++) {
       const mat = this.rippleMat.clone();
       const mesh = new THREE.Mesh(this.rippleGeo, mat);
       mesh.visible = false;
@@ -281,9 +287,9 @@ export class WeatherSystem {
     }
 
     // 3. Drifting fluffy snowflakes (1 single Points draw call)
-    this.snowPositions = new Float32Array(SNOW_COUNT * 3);
-    this.snowSeeds = new Float32Array(SNOW_COUNT);
-    for (let i = 0; i < SNOW_COUNT; i++) {
+    this.snowPositions = new Float32Array(this.snowCount * 3);
+    this.snowSeeds = new Float32Array(this.snowCount);
+    for (let i = 0; i < this.snowCount; i++) {
       this.snowPositions[i * 3] = (Math.random() - 0.5) * VOLUME_W;
       this.snowPositions[i * 3 + 1] = Math.random() * VOLUME_H;
       this.snowPositions[i * 3 + 2] = (Math.random() - 0.5) * VOLUME_W;
@@ -293,9 +299,9 @@ export class WeatherSystem {
     snowGeo.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
     const snowMat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.58,
+      size: 0.76,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
       depthWrite: false,
     });
     this.snowPoints = new THREE.Points(snowGeo, snowMat);
@@ -373,8 +379,8 @@ export class WeatherSystem {
       const windX = preset.type === 'MONSOON' ? 6.5 : 3.2;
       const streakLen = preset.type === 'MONSOON' ? 2.3 : 1.7;
 
-      const activeCount = Math.floor(RAIN_COUNT * preset.rainLevel);
-      for (let i = 0; i < RAIN_COUNT; i++) {
+      const activeCount = Math.floor(this.rainCount * preset.rainLevel);
+      for (let i = 0; i < this.rainCount; i++) {
         const ox = this.rainOffsets[i * 3];
         let oy = this.rainOffsets[i * 3 + 1];
         const oz = this.rainOffsets[i * 3 + 2];
@@ -405,7 +411,7 @@ export class WeatherSystem {
       if (this.rippleSpawnTimer <= 0) {
         this.rippleSpawnTimer = preset.type === 'MONSOON' ? 0.032 : 0.055;
         const r = this.ripples[this.rippleCursor];
-        this.rippleCursor = (this.rippleCursor + 1) % RIPPLE_POOL_SIZE;
+        this.rippleCursor = (this.rippleCursor + 1) % this.ripplePoolSize;
         const rx = camX + (Math.random() - 0.5) * 44;
         const rz = camZ + (Math.random() - 0.5) * 44;
         const ry = Math.max(-0.08, getHeightFn(rx, rz)) + 0.09;
@@ -444,7 +450,7 @@ export class WeatherSystem {
 
     // 2. Fluffy drifting snowflakes
     if (preset.snowActive) {
-      for (let i = 0; i < SNOW_COUNT; i++) {
+      for (let i = 0; i < this.snowCount; i++) {
         const s = this.snowSeeds[i];
         let sx = this.snowPositions[i * 3];
         let sy = this.snowPositions[i * 3 + 1];
