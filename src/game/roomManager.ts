@@ -187,6 +187,72 @@ export class PrivateRoomManager {
       this.colyseusRoom = room;
       this.localId = room.sessionId;
 
+      room.onMessage(
+        'roster',
+        (payload: {
+          mode?: string;
+          players?: Array<{ id: string; name: string; color: number; isHost: boolean }>;
+        }) => {
+          if (!payload) return;
+          if (payload.mode) {
+            const nextRules = fromServerMode(payload.mode);
+            if (nextRules !== this.matchRules) {
+              this.matchRules = nextRules;
+              this.callbacks.onRulesChange?.(nextRules);
+            }
+          }
+          if (Array.isArray(payload.players) && payload.players.length > 0) {
+            const nextPlayers = new Map<string, RoomPlayer>();
+            for (const p of payload.players) {
+              const isLocal = p.id === room.sessionId;
+              if (isLocal) this.isHost = Boolean(p.isHost);
+              nextPlayers.set(p.id, {
+                id: p.id,
+                name: p.name || 'Racer',
+                color: typeof p.color === 'number' ? p.color : 0x06b6d4,
+                isHost: Boolean(p.isHost),
+                isLocal,
+                lastSeen: Date.now(),
+              });
+            }
+            this.players = nextPlayers;
+            this.emitPlayers();
+          }
+        }
+      );
+
+      room.onMessage(
+        'remote_state',
+        (p: {
+          id: string;
+          name?: string;
+          color?: number;
+          x: number;
+          z: number;
+          rotY?: number;
+          speed?: number;
+          hp?: number;
+          kills?: number;
+          alive?: boolean;
+          activeWeapon?: string;
+        }) => {
+          if (!p || p.id === room.sessionId) return;
+          this.callbacks.onRemoteState?.({
+            id: p.id,
+            name: p.name || 'Racer',
+            color: typeof p.color === 'number' ? p.color : 0x06b6d4,
+            x: p.x,
+            z: p.z,
+            heading: typeof p.rotY === 'number' ? p.rotY : 0,
+            speed: typeof p.speed === 'number' ? p.speed : 0,
+            hp: typeof p.hp === 'number' ? p.hp : 100,
+            kills: typeof p.kills === 'number' ? p.kills : 0,
+            alive: p.alive !== false,
+            weaponType: (p.activeWeapon || null) as WeaponType | null,
+          });
+        }
+      );
+
       room.onMessage('match_started', (payload: { mode?: string }) => {
         const rules: MatchRules = fromServerMode(payload?.mode);
         this.matchRules = rules;
@@ -263,8 +329,10 @@ export class PrivateRoomManager {
           }
         });
 
-        this.players = nextPlayers;
-        this.emitPlayers();
+        if (nextPlayers.size > 0) {
+          this.players = nextPlayers;
+          this.emitPlayers();
+        }
       });
     } catch (err) {
       if (!asHost) {

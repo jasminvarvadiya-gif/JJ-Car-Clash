@@ -137,6 +137,7 @@ export class ArenaRoom extends Room<GameState> {
         this.state.mode = payload.mode;
         this.maxClients = payload.mode === 'TEAM4V4' ? 8 : MAX_PLAYERS;
         this.setMetadata({ ...this.metadata, mode: payload.mode });
+        this.broadcastRoster();
       }
     });
 
@@ -159,6 +160,25 @@ export class ArenaRoom extends Room<GameState> {
       }
       if (typeof payload.shieldActive === 'boolean') {
         player.shieldActive = payload.shieldActive;
+      }
+      if (this.state.isPrivate && this.state.phase === 'PLAYING') {
+        this.broadcast(
+          'remote_state',
+          {
+            id: client.sessionId,
+            name: player.name,
+            color: player.color,
+            x: player.x,
+            z: player.z,
+            rotY: player.rotY,
+            speed: player.speed,
+            hp: player.hp,
+            kills: player.kills,
+            alive: player.alive,
+            activeWeapon: player.activeWeapon,
+          },
+          { except: client }
+        );
       }
     });
 
@@ -256,6 +276,30 @@ export class ArenaRoom extends Room<GameState> {
       mode: this.state.mode,
       realPlayers: this.getRealPlayerCount(),
     });
+    this.broadcastRoster();
+  }
+
+  private broadcastRoster(): void {
+    const players: Array<{
+      id: string;
+      name: string;
+      color: number;
+      isHost: boolean;
+    }> = [];
+    for (const [id, p] of this.state.players.entries()) {
+      if (p.isBot) continue;
+      players.push({
+        id: p.id || id,
+        name: p.name,
+        color: p.color,
+        isHost: p.isHost,
+      });
+    }
+    this.broadcast('roster', {
+      roomCode: this.state.roomCode,
+      mode: this.state.mode,
+      players,
+    });
   }
 
   public onLeave(client: Client): void {
@@ -277,6 +321,7 @@ export class ArenaRoom extends Room<GameState> {
         }
       }
     }
+    this.broadcastRoster();
 
     if (!this.state.isPrivate) {
       this.syncBots();
