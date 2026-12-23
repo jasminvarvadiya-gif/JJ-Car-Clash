@@ -1690,6 +1690,70 @@ export function App() {
               </div>
             </>
           )}
+
+          {/* Desktop / Laptop Keyboard Controls Strip (hidden on touch/mobile) */}
+          {!isTouchDevice && !matchOver && alive && (
+            <div className="pointer-events-none fixed bottom-3.5 left-3.5 z-20 hidden items-end gap-3 rounded-2xl border border-white/20 bg-slate-950/75 px-3.5 py-2.5 text-white shadow-xl backdrop-blur-md md:flex">
+              {/* WASD Cluster */}
+              <div className="flex flex-col items-center gap-1">
+                <kbd className="flex h-5 w-5 items-center justify-center rounded border border-white/30 border-b-2 border-b-slate-500 bg-slate-800 font-mono text-[9px] font-black text-white">
+                  W
+                </kbd>
+                <div className="flex gap-1">
+                  <kbd className="flex h-5 w-5 items-center justify-center rounded border border-white/30 border-b-2 border-b-slate-500 bg-slate-800 font-mono text-[9px] font-black text-white">
+                    A
+                  </kbd>
+                  <kbd className="flex h-5 w-5 items-center justify-center rounded border border-white/30 border-b-2 border-b-slate-500 bg-slate-800 font-mono text-[9px] font-black text-white">
+                    S
+                  </kbd>
+                  <kbd className="flex h-5 w-5 items-center justify-center rounded border border-white/30 border-b-2 border-b-slate-500 bg-slate-800 font-mono text-[9px] font-black text-white">
+                    D
+                  </kbd>
+                </div>
+                <span className="text-[8px] font-bold tracking-wider text-white/60 uppercase">
+                  Drive
+                </span>
+              </div>
+
+              {/* SPACE Drift */}
+              <div className="flex flex-col items-center gap-1 border-l border-white/10 pl-3">
+                <kbd className="flex h-5 w-14 items-center justify-center rounded border border-amber-200/75 border-b-2 border-b-amber-700 bg-amber-400 font-mono text-[9px] font-black tracking-wider text-slate-950">
+                  SPACE
+                </kbd>
+                <span className="text-[8px] font-bold tracking-wider text-amber-200/80 uppercase">
+                  Drift
+                </span>
+              </div>
+
+              {/* F + Right-Click Fire */}
+              <div className="flex flex-col items-center gap-1 border-l border-white/10 pl-3">
+                <div className="flex items-center gap-1">
+                  <kbd className="flex h-5 w-5 items-center justify-center rounded border border-cyan-200/75 border-b-2 border-b-cyan-800 bg-cyan-400 font-mono text-[9px] font-black text-slate-950">
+                    F
+                  </kbd>
+                  <span className="flex h-5 w-4 items-center justify-center rounded border border-white/25 bg-slate-800">
+                    <svg viewBox="0 0 20 26" className="h-3.5 w-3" fill="none">
+                      <rect
+                        x="2"
+                        y="2"
+                        width="16"
+                        height="22"
+                        rx="7"
+                        stroke="rgba(255,255,255,0.65)"
+                        strokeWidth="2"
+                      />
+                      <path d="M17 9C17 5.134 13.866 2 10 2V11H17V9Z" fill="#22d3ee" />
+                      <line x1="10" y1="2" x2="10" y2="11" stroke="rgba(255,255,255,0.75)" strokeWidth="1.5" />
+                      <line x1="3" y1="11" x2="17" y2="11" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
+                    </svg>
+                  </span>
+                </div>
+                <span className="text-[8px] font-bold tracking-wider text-cyan-200/80 uppercase">
+                  Fire
+                </span>
+              </div>
+            </div>
+          )}
         </>
       )}
 
