@@ -34,7 +34,6 @@ import {
   FilmIcon,
   LeafIcon,
   PlusIcon,
-  RotateDeviceIcon,
   SettingsIcon,
   TopperIcon,
   TrophyIcon,
@@ -721,7 +720,7 @@ export function App() {
   const timerUrgent = timeRemaining <= 30 && !matchOver && screen === 'playing';
 
   return (
-    <div className="relative h-[100vh] h-[100dvh] w-screen overflow-hidden bg-sky-300 select-none touch-none [-webkit-touch-callout:none]">
+    <div className="relative h-full w-full overflow-hidden bg-sky-300 select-none touch-none [-webkit-touch-callout:none]">
       {/* Ultra-fast Loading Screen with CrazyGames SDK v3 loadingStart/loadingStop hooks */}
       <LoadingScreen
         visible={isLoading}
@@ -734,14 +733,6 @@ export function App() {
         ref={containerRef}
         className={screen === 'playing' ? 'h-full w-full cursor-crosshair' : 'h-full w-full'}
       />
-
-      {/* Non-blocking portrait-orientation prompt on narrow portrait screens during gameplay */}
-      {screen === 'playing' && (
-        <div className="pointer-events-none fixed top-12 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/40 bg-slate-950/75 px-3 py-1 text-[9px] font-bold tracking-wider text-sky-100 uppercase shadow-lg backdrop-blur-md max-sm:portrait:flex">
-          <RotateDeviceIcon className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-          <span>Rotate for best play</span>
-        </div>
-      )}
 
       {/* Radial white/orange impact flash on heavy hits & explosions */}
       {impactFlash > 0 && (
