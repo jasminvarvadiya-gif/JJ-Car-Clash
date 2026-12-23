@@ -1131,77 +1131,75 @@ export function App() {
               )}
             </div>
 
-            {/* Subtle Center Season / Arena Status Pill (desktop only) */}
-            <div className="hidden items-center gap-2 rounded-full border border-white/20 bg-slate-950/65 px-3.5 py-1.5 text-[10px] font-bold tracking-widest text-sky-100/90 uppercase shadow-lg backdrop-blur-md lg:flex">
-              <WeatherIcon type={activeWeather} className="h-3.5 w-3.5 text-cyan-300" />
-              <span>{matchRules === 'team4v4' ? '4v4 Squad Arena' : 'Winter Arena'}</span>
-            </div>
-
-            {/* Bottom-Right: Mode Selector + Friends Room Code + Bold PLAY CTA */}
-            <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5">
-              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/25 bg-slate-950/75 p-2.5 shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
-                <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('deathmatch')}
-                    className={
-                      matchRules === 'deathmatch'
-                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_12px_rgba(34,211,238,0.5)] sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[9px]'
-                    }
-                  >
-                    Deathmatch
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('elimination')}
-                    className={
-                      matchRules === 'elimination'
-                        ? 'cursor-pointer rounded-lg bg-rose-500 px-2.5 py-1 text-[8px] font-black tracking-wider text-white uppercase shadow-[0_0_12px_rgba(244,63,94,0.55)] sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[9px]'
-                    }
-                  >
-                    Elimination
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('grandprix')}
-                    className={
-                      matchRules === 'grandprix'
-                        ? 'cursor-pointer rounded-lg bg-amber-400/90 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
-                    }
-                  >
-                    Grand Prix
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('team4v4')}
-                    className={
-                      matchRules === 'team4v4'
-                        ? 'cursor-pointer rounded-lg bg-sky-400/95 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
-                    }
-                  >
-                    4v4 Team
-                  </button>
-                </div>
-
+            {/* Bottom-Center: Wide Mode Selector + Friends Room Code Card */}
+            <div className="pointer-events-auto order-last flex w-full max-w-md flex-1 flex-col gap-2 rounded-2xl border border-white/30 bg-slate-950/80 p-2.5 shadow-[0_12px_36px_rgba(2,6,23,0.7)] backdrop-blur-xl sm:order-none sm:min-w-[350px] sm:p-3 lg:max-w-lg">
+              <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
-                  onClick={handleOpenFriends}
-                  className="w-full cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-500/20 py-1 text-[9px] font-black tracking-widest text-cyan-100 uppercase transition hover:bg-cyan-500/35 sm:py-1.5 sm:text-[10px]"
+                  onClick={() => handleChangeMatchRules('deathmatch')}
+                  className={
+                    matchRules === 'deathmatch'
+                      ? 'cursor-pointer rounded-xl bg-cyan-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.55)] transition sm:py-2 sm:text-[10px]'
+                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                  }
                 >
-                  {gameMode === 'private' && roomCode
-                    ? `Room Code: ${roomCode}`
-                    : 'Friends / Room Code'}
+                  Deathmatch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeMatchRules('elimination')}
+                  className={
+                    matchRules === 'elimination'
+                      ? 'cursor-pointer rounded-xl bg-rose-500 px-2 py-1.5 text-[9px] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.55)] transition sm:py-2 sm:text-[10px]'
+                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                  }
+                >
+                  Elimination
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeMatchRules('grandprix')}
+                  className={
+                    matchRules === 'grandprix'
+                      ? 'cursor-pointer rounded-xl bg-amber-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.55)] transition sm:py-2 sm:text-[10px]'
+                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                  }
+                >
+                  Grand Prix
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeMatchRules('team4v4')}
+                  className={
+                    matchRules === 'team4v4'
+                      ? 'cursor-pointer rounded-xl bg-sky-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.55)] transition sm:py-2 sm:text-[10px]'
+                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                  }
+                >
+                  4v4 Team
                 </button>
               </div>
 
               <button
                 type="button"
+                onClick={handleOpenFriends}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-cyan-300/60 bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-cyan-500/25 py-1.5 text-[10px] font-black tracking-widest text-cyan-100 uppercase shadow transition hover:border-cyan-300 hover:bg-cyan-500/35 sm:py-2 sm:text-[11px]"
+              >
+                <WifiIcon className="h-3.5 w-3.5 text-cyan-300" />
+                <span>
+                  {gameMode === 'private' && roomCode
+                    ? `Room Code: ${roomCode}`
+                    : 'Play With Friends · Room Code'}
+                </span>
+              </button>
+            </div>
+
+            {/* Bottom-Right: Bold PLAY CTA */}
+            <div className="pointer-events-auto flex items-end">
+              <button
+                type="button"
                 onClick={handlePlay}
-                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-6 py-3 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95 sm:px-8 sm:py-3.5"
+                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-7 py-3.5 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95 sm:px-9 sm:py-4"
               >
                 <span className="text-base font-black tracking-widest uppercase sm:text-lg">
                   PLAY
