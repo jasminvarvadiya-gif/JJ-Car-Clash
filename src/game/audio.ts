@@ -782,6 +782,38 @@ export class SoundEngine {
     });
   }
 
+  public playCollisionThud(strength = 0.7): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.08, Math.min(0.32, strength * 0.25));
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  public playCountdownBeep(isGo = false): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = isGo ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isGo ? 880 : 520, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(isGo ? 0.24 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.26 : 0.12));
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + (isGo ? 0.28 : 0.14));
+  }
+
   public dispose(): void {
     this.stopMusic();
     try {

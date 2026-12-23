@@ -16,6 +16,7 @@ interface MatchmakingOverlayProps {
   matchRules: MatchRules;
   realPlayers?: MatchmakingSlot[];
   onFillProgress?: (count: number) => void;
+  onCountdownTick?: (label: string) => void;
   onComplete: () => void;
   onCancel: () => void;
 }
@@ -37,6 +38,7 @@ export function MatchmakingOverlay({
   matchRules,
   realPlayers = [],
   onFillProgress,
+  onCountdownTick,
   onComplete,
   onCancel,
 }: MatchmakingOverlayProps) {
@@ -44,6 +46,8 @@ export function MatchmakingOverlay({
   onCompleteRef.current = onComplete;
   const onFillRef = useRef(onFillProgress);
   onFillRef.current = onFillProgress;
+  const onTickRef = useRef(onCountdownTick);
+  onTickRef.current = onCountdownTick;
 
   const slotTotal = matchRules === 'team4v4' ? 8 : MAX_PLAYERS;
 
@@ -109,7 +113,10 @@ export function MatchmakingOverlay({
     for (const step of steps) {
       elapsed += step.delay;
       const t = window.setTimeout(() => {
-        if (!cancelled) setCountdownText(step.label);
+        if (!cancelled) {
+          setCountdownText(step.label);
+          onTickRef.current?.(step.label);
+        }
       }, elapsed);
       timers.push(t);
     }

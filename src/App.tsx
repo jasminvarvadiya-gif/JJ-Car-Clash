@@ -45,7 +45,13 @@ import {
 } from './components/Icons';
 import type { WeatherType } from './game/weather';
 import { PrivateRoomModal } from './components/PrivateRoomModal';
+import { DailyRewardModal } from './components/DailyRewardModal';
 import { LoadingScreen } from './components/LoadingScreen';
+import {
+  claimDailyReward,
+  getDailyRewardStatus,
+  type DailyRewardStatus,
+} from './game/dailyRewards';
 import { trackAnalyticsJoin, trackAnalyticsMatchEnd } from './game/analyticsClient';
 import { PrivateRoomManager, type MatchRules, type RoomPlayer } from './game/roomManager';
 import {
@@ -206,6 +212,10 @@ export function App() {
   const [redScore, setRedScore] = useState(0);
   const [lobbyTab, setLobbyTab] = useState<'paint' | 'topper'>('paint');
   const [showFriendsModal, setShowFriendsModal] = useState(false);
+  const [showDailyModal, setShowDailyModal] = useState(false);
+  const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus>(() => getDailyRewardStatus());
+  const [inviteJoinCode, setInviteJoinCode] = useState('');
+  const [inviteToast, setInviteToast] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [roomIsHost, setRoomIsHost] = useState(false);
@@ -314,7 +324,7 @@ export function App() {
         setMatchCoinsEarned(matchCoinsRef.current);
         updateProfile((p) => ({ ...p, coins: p.coins + COINS_PER_KILL }));
 
-        setKillToast({ id: Date.now(), text: `+1 KILL vs ${victimName} (+${COINS_PER_KILL})` });
+        setKillToast({ id: Date.now(), text: `KO! ${victimName} +${COINS_PER_KILL}` });
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = window.setTimeout(() => setKillToast(null), 1500);
       },
@@ -495,6 +505,34 @@ export function App() {
       },
     });
     roomManagerRef.current = roomManager;
+
+    // Detect shareable ?room=XXXX invite link on load
+    const urlParams = new URLSearchParams(window.location.search);
+    const rawRoom = urlParams.get('room');
+    if (rawRoom !== null) {
+      const cleanCode = rawRoom.trim().toUpperCase().replace(/\D/g, '').slice(0, 4);
+      urlParams.delete('room');
+      const nextSearch = urlParams.toString();
+      const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+
+      if (cleanCode.length === 4) {
+        const safeName = profileRef.current.name.trim() || 'You';
+        const skin = getSkinById(profileRef.current.selectedSkinId);
+        setInviteJoinCode(cleanCode);
+        setShowFriendsModal(true);
+        setGameMode('private');
+        controller.setGameMode('private');
+        roomManager.joinRoom(cleanCode, localRoomIdRef.current, safeName, skin.bodyColor);
+        setRoomCode(cleanCode);
+        setRoomIsHost(false);
+        setInviteToast(`Joined invite for room ${cleanCode}`);
+        window.setTimeout(() => setInviteToast(null), 2800);
+      } else {
+        setShowFriendsModal(true);
+        setRoomError('Invalid or expired room invite link.');
+      }
+    }
 
     return () => {
       window.clearTimeout(finishTimer);
@@ -704,6 +742,14 @@ export function App() {
   const handleToggleMute = () => {
     const nextMuted = controllerRef.current?.toggleMute();
     if (typeof nextMuted === 'boolean') setMuted(nextMuted);
+  };
+
+  const handleClaimDailyReward = () => {
+    if (!dailyStatus.canClaim) return;
+    const reward = dailyStatus.rewardCoins;
+    const next = claimDailyReward();
+    setDailyStatus(next);
+    updateProfile((p) => ({ ...p, coins: p.coins + reward }));
   };
 
   const [activeTouches, setActiveTouches] = useState<
@@ -978,6 +1024,15 @@ export function App() {
         </div>
       )}
 
+      {/* Invite Link Toast */}
+      {inviteToast && (
+        <div className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2">
+          <div className="animate-weapon-pop rounded-full border border-cyan-300/80 bg-slate-900/90 px-4 py-1.5 text-xs font-black tracking-wide text-cyan-200 shadow-xl backdrop-blur-md">
+            {inviteToast}
+          </div>
+        </div>
+      )}
+
       {/* ===================== PRE-MATCH MATCHMAKING OVERLAY ===================== */}
       {screen === 'matchmaking' && (
         <MatchmakingOverlay
@@ -985,6 +1040,7 @@ export function App() {
           playerColor={getSkinById(profile.selectedSkinId).cssBody}
           matchRules={matchRules}
           onFillProgress={(count) => controllerRef.current?.setLobbyFillCount(count)}
+          onCountdownTick={(label) => controllerRef.current?.playCountdownBeep(label === 'GO!')}
           onComplete={handleMatchmakingComplete}
           onCancel={handleMatchmakingCancel}
         />
@@ -1106,6 +1162,16 @@ export function App() {
                   >
                     <FilmIcon className="h-3 w-3" />
                     <span>{adBusy ? 'Ad...' : '+100'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDailyModal(true)}
+                    className="relative flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-110 sm:text-[10px]"
+                  >
+                    <span>Daily</span>
+                    {dailyStatus.canClaim && (
+                      <span className="h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
+                    )}
                   </button>
                 </div>
                 <span className="hidden text-[10px] font-bold text-cyan-200/80 sm:inline">
@@ -1780,6 +1846,7 @@ export function App() {
           isHost={roomIsHost}
           players={roomPlayers}
           matchRules={matchRules}
+          initialJoinCode={inviteJoinCode}
           errorMessage={roomError}
           onChangeMatchRules={handleChangeMatchRules}
           onCreateRoom={handleCreateRoom}
@@ -1787,6 +1854,15 @@ export function App() {
           onStartMatch={handleStartPrivateMatch}
           onLeaveRoom={handleLeaveRoom}
           onClose={() => setShowFriendsModal(false)}
+        />
+      )}
+
+      {/* ===================== 7-DAY DAILY STREAK REWARD MODAL ===================== */}
+      {showDailyModal && screen === 'menu' && (
+        <DailyRewardModal
+          status={dailyStatus}
+          onClaim={handleClaimDailyReward}
+          onClose={() => setShowDailyModal(false)}
         />
       )}
 

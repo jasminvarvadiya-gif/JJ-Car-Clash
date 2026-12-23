@@ -181,6 +181,7 @@ export interface ArenaSceneController {
   setLobbyFillCount: (count: number) => void;
   setTouchInput: (input: Partial<TouchInputState>) => void;
   toggleMute: () => boolean;
+  playCountdownBeep: (isGo?: boolean) => void;
   getMiniMapState: () => MiniMapState;
   dispose: () => void;
 }
@@ -453,6 +454,7 @@ export function createArenaScene(
   let splashTimer = 0;
   let boostTrailTimer = 0;
   let empSparkTimer = 0;
+  let collisionThudTimer = 0;
   let lastHomingTargetId: string | null = null;
   let prevPlayerBoostTimer = 0;
   const kartGrassPatch = new Map<string, string | null>();
@@ -1030,6 +1032,11 @@ export function createArenaScene(
     return muted;
   };
 
+  const playCountdownBeep = (isGo = false) => {
+    audio.unlock();
+    audio.playCountdownBeep(isGo);
+  };
+
   const setMuted = (muted: boolean) => {
     audio.setMuted(muted);
     audio.setRainAmbience(muted || inMenu ? 0 : WEATHER_PRESETS[activeWeather].rainLevel);
@@ -1320,6 +1327,7 @@ export function createArenaScene(
       if (spawnBoostTrailThisFrame) boostTrailTimer = 0.04;
 
       empSparkTimer = Math.max(0, empSparkTimer - dt);
+      collisionThudTimer = Math.max(0, collisionThudTimer - dt);
       const spawnEmpSparkThisFrame = empSparkTimer <= 0;
       if (spawnEmpSparkThisFrame) empSparkTimer = 0.09;
 
@@ -1399,7 +1407,7 @@ export function createArenaScene(
               healthBoxes,
               playerKart.kills
             );
-        updateKartPhysics(
+        const hitWallOrGate = updateKartPhysics(
           kart,
           input,
           GATE_OBSTACLES,
@@ -1407,6 +1415,11 @@ export function createArenaScene(
           getTerrainHeight,
           overdriveSpeedMult
         );
+        if (hitWallOrGate && kart.isPlayer && !inMenu && collisionThudTimer <= 0) {
+          collisionThudTimer = 0.25;
+          audio.playCollisionThud(0.75);
+          effects.triggerShake(0.24);
+        }
 
         // Speed Boost Pad trigger (controlled ~1.28x burst for 1.8s + whoosh SFX + cyan trail!)
         const hitPad = pickups.checkBoostPad(kart.x, kart.z);
@@ -2018,6 +2031,7 @@ export function createArenaScene(
     setLobbyFillCount,
     setTouchInput,
     toggleMute,
+    playCountdownBeep,
     getMiniMapState,
     dispose,
   };

@@ -7,6 +7,7 @@ interface PrivateRoomModalProps {
   players: RoomPlayer[];
   matchRules: MatchRules;
   maxPlayers?: number;
+  initialJoinCode?: string;
   errorMessage?: string | null;
   onChangeMatchRules: (rules: MatchRules) => void;
   onCreateRoom: () => void;
@@ -22,6 +23,7 @@ export function PrivateRoomModal({
   players,
   matchRules,
   maxPlayers = 6,
+  initialJoinCode = '',
   errorMessage,
   onChangeMatchRules,
   onCreateRoom,
@@ -30,8 +32,9 @@ export function PrivateRoomModal({
   onLeaveRoom,
   onClose,
 }: PrivateRoomModalProps) {
-  const [joinInput, setJoinInput] = useState('');
+  const [joinInput, setJoinInput] = useState(initialJoinCode);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const slotLimit = matchRules === 'team4v4' ? 4 : maxPlayers;
   const canStart = isHost && (matchRules === 'team4v4' ? players.length >= 1 : players.length >= 2);
@@ -42,6 +45,34 @@ export function PrivateRoomModal({
     void navigator.clipboard?.writeText(roomCode);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
+  };
+
+  const inviteUrl = roomCode
+    ? `${window.location.origin}/?room=${roomCode}`
+    : '';
+
+  const handleCopyInviteLink = () => {
+    if (!inviteUrl) return;
+    void navigator.clipboard?.writeText(inviteUrl);
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 1600);
+  };
+
+  const handleShareInvite = async () => {
+    if (!inviteUrl || !roomCode) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Kart Legends — Join My Room!',
+          text: `Join my Kart Legends room! Code: ${roomCode}`,
+          url: inviteUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share unsupported; fall back to copy
+      }
+    }
+    handleCopyInviteLink();
   };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
@@ -128,13 +159,31 @@ export function PrivateRoomModal({
                   {roomCode}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-400/20 px-3.5 py-2 text-xs font-black text-cyan-100 transition hover:bg-cyan-400/35"
-              >
-                {copied ? 'Copied!' : 'Copy Code'}
-              </button>
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-400/20 px-3.5 py-1.5 text-xs font-black text-cyan-100 transition hover:bg-cyan-400/35"
+                >
+                  {copied ? 'Copied!' : 'Copy Code'}
+                </button>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className="cursor-pointer rounded-xl border border-white/25 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
+                  >
+                    {linkCopied ? 'Link Copied!' : 'Copy Invite Link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleShareInvite()}
+                    className="cursor-pointer rounded-xl border border-emerald-300/50 bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-200 transition hover:bg-emerald-500/35"
+                  >
+                    Share
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* 8-Slot Player List (strictly real players + waiting slots, zero AI bots) */}
