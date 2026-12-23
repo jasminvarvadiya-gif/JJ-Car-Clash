@@ -422,6 +422,13 @@ export function createArenaScene(
     }
   };
 
+  const getWeatherForMode = (rules: MatchRules): WeatherType => {
+    if (rules === 'elimination') return 'EVENING';
+    if (rules === 'grandprix') return 'MORNING';
+    if (rules === 'team4v4') return 'NIGHT';
+    return 'WINTER';
+  };
+
   const setMatchRules = (rules: MatchRules) => {
     matchRules = rules;
     if (rules === 'team4v4') {
@@ -432,6 +439,7 @@ export function createArenaScene(
       botManager.setBackfillEnabled(gameMode === 'solo');
     }
     assignTeams();
+    applyWeather(getWeatherForMode(rules));
   };
 
   const spectatePrev = () => cycleSpectate(-1);
@@ -912,8 +920,8 @@ export function createArenaScene(
     pickups.reset();
     assignTeams();
 
-    // Christmas Snowfall weather active across matches
-    applyWeather('WINTER');
+    // Match-specific 3D atmosphere (Winter Snow, Sunset, Morning, or Night Stadium)
+    applyWeather(getWeatherForMode(matchRules));
 
     let idx = 0;
     for (const kart of karts.values()) {

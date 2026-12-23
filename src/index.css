@@ -26,7 +26,7 @@ canvas {
 }
 
 /* Force true horizontal landscape layout from the first frame on mobile portrait */
-@media (max-width: 767px) and (orientation: portrait) {
+@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
   #root {
     position: fixed;
     top: 0;
