@@ -496,6 +496,16 @@ export function App() {
     controllerRef.current?.setTouchInput({ gas: screen === 'playing' && !matchOver && autoGas });
   }, [isTouchDevice, screen, matchOver, autoGas]);
 
+  // Enter fullscreen + landscape lock on the very first mobile tap anywhere
+  useEffect(() => {
+    if (!isTouchDevice) return;
+    const handleFirstTap = () => {
+      void tryLockLandscape();
+    };
+    window.addEventListener('pointerdown', handleFirstTap, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', handleFirstTap);
+  }, [isTouchDevice]);
+
   const getMiniMapState = useCallback((): MiniMapState | null => {
     return controllerRef.current?.getMiniMapState() ?? null;
   }, []);
