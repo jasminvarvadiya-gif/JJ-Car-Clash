@@ -1,6 +1,6 @@
 import { MapSchema, Schema, type } from '@colyseus/schema';
 
-export type ServerMatchMode = 'DEATHMATCH' | 'ELIMINATION';
+export type ServerMatchMode = 'DEATHMATCH' | 'ELIMINATION' | 'GRANDPRIX' | 'TEAM4V4';
 export type ServerMatchPhase = 'LOBBY' | 'PLAYING' | 'ENDED';
 
 export class PlayerState extends Schema {

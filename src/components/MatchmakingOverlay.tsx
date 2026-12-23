@@ -41,6 +41,8 @@ export function MatchmakingOverlay({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
+  const slotTotal = matchRules === 'team4v4' ? 8 : MAX_PLAYERS;
+
   // Build ordered target slots: local player + any real connected players first, then varied AI racers
   const targetSlots = useMemo<MatchmakingSlot[]>(() => {
     const slots: MatchmakingSlot[] = [
@@ -52,12 +54,12 @@ export function MatchmakingOverlay({
       },
     ];
     for (const rp of realPlayers) {
-      if (slots.length >= MAX_PLAYERS) break;
+      if (slots.length >= slotTotal) break;
       if (!rp.isLocal) slots.push(rp);
     }
     const shuffled = [...RACER_POOL].sort(() => Math.random() - 0.5);
     let idx = 0;
-    while (slots.length < MAX_PLAYERS && idx < shuffled.length) {
+    while (slots.length < slotTotal && idx < shuffled.length) {
       const candidate = shuffled[idx++];
       if (candidate.name.toLowerCase() === (playerName.trim() || 'You').toLowerCase()) {
         continue;
@@ -69,7 +71,7 @@ export function MatchmakingOverlay({
       });
     }
     return slots;
-  }, [playerName, playerColor, realPlayers]);
+  }, [playerName, playerColor, realPlayers, slotTotal]);
 
   const [filledCount, setFilledCount] = useState(1);
   const [countdownText, setCountdownText] = useState<string | null>(null);
@@ -146,7 +148,15 @@ export function MatchmakingOverlay({
 
           <div className="flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-sky-200 uppercase">
             <WifiIcon className="h-3 w-3 text-emerald-400" />
-            <span>{matchRules === 'elimination' ? 'Elimination' : 'Deathmatch'}</span>
+            <span>
+              {matchRules === 'elimination'
+                ? 'Elimination'
+                : matchRules === 'team4v4'
+                  ? '4v4 Team'
+                  : matchRules === 'grandprix'
+                    ? 'Grand Prix'
+                    : 'Deathmatch'}
+            </span>
           </div>
         </div>
 

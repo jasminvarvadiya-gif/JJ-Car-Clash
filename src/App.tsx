@@ -203,6 +203,9 @@ export function App() {
   const [zoneShrinking, setZoneShrinking] = useState(false);
   const [outsideZone, setOutsideZone] = useState(false);
   const [activeWeather, setActiveWeather] = useState<WeatherType>('WINTER');
+  const [blueScore, setBlueScore] = useState(0);
+  const [redScore, setRedScore] = useState(0);
+  const [lobbyTab, setLobbyTab] = useState<'paint' | 'topper'>('paint');
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -246,6 +249,8 @@ export function App() {
   const [killToast, setKillToast] = useState<{ id: number; text: string } | null>(null);
   const [healToast, setHealToast] = useState<{ id: number; text: string } | null>(null);
   const [pickupToast, setPickupToast] = useState<{ id: number; type: WeaponState['type']; label: string } | null>(null);
+  const [botTierToast, setBotTierToast] = useState<{ id: number; text: string } | null>(null);
+  const botTierTimerRef = useRef<number | null>(null);
   const [weaponPopKey, setWeaponPopKey] = useState(0);
   const [damageFlash, setDamageFlash] = useState(false);
   const [healFlash, setHealFlash] = useState(false);
@@ -365,6 +370,12 @@ export function App() {
           id: localRoomIdRef.current,
         });
       },
+      onBotDifficultyChange: (tier) => {
+        const text = tier === 'hard' ? 'Pro Bots Unleashed!' : 'Bots Heating Up!';
+        setBotTierToast({ id: Date.now(), text });
+        if (botTierTimerRef.current) window.clearTimeout(botTierTimerRef.current);
+        botTierTimerRef.current = window.setTimeout(() => setBotTierToast(null), 1900);
+      },
       onMatchOver: (summary) => {
         setMatchOver(summary);
         if (summary?.winnerIsPlayer) {
@@ -392,6 +403,8 @@ export function App() {
         setZoneShrinking(data.zoneShrinking);
         setOutsideZone(data.outsideZone);
         setActiveWeather(data.weather);
+        setBlueScore(data.blueScore);
+        setRedScore(data.redScore);
       },
     });
     controllerRef.current = controller;
@@ -453,6 +466,8 @@ export function App() {
         controllerRef.current?.applyRemoteKartState(state);
       },
       onError: (msg) => {
+        setRoomCode(null);
+        setRoomIsHost(false);
         setRoomError(msg);
       },
     });
@@ -762,19 +777,31 @@ export function App() {
         </div>
       )}
 
-      {/* Floating 3D-to-2D Kart Overhead Tags: YOU (100 HP) + slim enemy HP bars */}
+      {/* Floating 3D-to-2D Kart Overhead Tags: YOU (100 HP) + slim enemy/team HP bars */}
       {screen === 'playing' && !matchOver && overheadTags.length > 0 && (
         <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
           {overheadTags.map((tag) => {
             const pct = Math.max(0, Math.min(100, (tag.hp / tag.maxHp) * 100));
             const barCol =
-              pct > 55 ? 'bg-emerald-400' : pct > 28 ? 'bg-amber-400' : 'bg-rose-500';
+              tag.team === 'blue'
+                ? 'bg-sky-400'
+                : tag.team === 'red'
+                  ? 'bg-rose-500'
+                  : pct > 55
+                    ? 'bg-emerald-400'
+                    : pct > 28
+                      ? 'bg-amber-400'
+                      : 'bg-rose-500';
             if (tag.isPlayer) {
               return (
                 <div
                   key={tag.id}
                   style={{ left: tag.x, top: tag.y }}
-                  className="absolute -translate-x-1/2 -translate-y-full rounded-full border border-white/35 bg-slate-950/70 px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wide text-white shadow-lg backdrop-blur-sm"
+                  className={
+                    tag.team === 'blue'
+                      ? 'absolute -translate-x-1/2 -translate-y-full rounded-full border border-sky-300/80 bg-sky-950/80 px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wide text-sky-100 shadow-lg backdrop-blur-sm'
+                      : 'absolute -translate-x-1/2 -translate-y-full rounded-full border border-white/35 bg-slate-950/70 px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wide text-white shadow-lg backdrop-blur-sm'
+                  }
                 >
                   YOU ({tag.hp} HP)
                 </div>
@@ -786,6 +813,17 @@ export function App() {
                 style={{ left: tag.x, top: tag.y }}
                 className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center gap-0.5"
               >
+                {tag.team && (
+                  <span
+                    className={
+                      tag.team === 'blue'
+                        ? 'rounded px-1 text-[8px] font-black tracking-wider text-sky-200 uppercase bg-sky-950/75'
+                        : 'rounded px-1 text-[8px] font-black tracking-wider text-rose-200 uppercase bg-rose-950/75'
+                    }
+                  >
+                    {tag.name}
+                  </span>
+                )}
                 <div className="h-1.5 w-11 overflow-hidden rounded-full border border-slate-950/70 bg-slate-950/75 shadow">
                   <div
                     className={`h-full rounded-full ${barCol} transition-all duration-100`}
@@ -902,6 +940,15 @@ export function App() {
         </div>
       )}
 
+      {/* Subtle Bot Difficulty Step-Up Toast */}
+      {botTierToast && screen === 'playing' && (
+        <div className="pointer-events-none fixed top-28 left-1/2 z-20 -translate-x-1/2">
+          <div className="animate-weapon-pop rounded-full border border-orange-300/75 bg-slate-900/85 px-4 py-1 text-[11px] font-black tracking-widest text-orange-200 uppercase shadow-lg backdrop-blur-md">
+            {botTierToast.text}
+          </div>
+        </div>
+      )}
+
       {/* ===================== PRE-MATCH MATCHMAKING OVERLAY ===================== */}
       {screen === 'matchmaking' && (
         <MatchmakingOverlay
@@ -913,207 +960,34 @@ export function App() {
         />
       )}
 
-      {/* ===================== LEFT-SIDEBAR + 3D STARTING GRID LOBBY (DESKTOP + PUBG MOBILE) ===================== */}
+      {/* ===================== UNIFIED PUBG-STYLE BOTTOM-DOCK LOBBY (DESKTOP & MOBILE) ===================== */}
       {screen === 'menu' && (
-        <>
-          {/* Mobile PUBG-Style Lobby (< 768px): Top Status + Compact Left Dock + Bottom-Right PLAY */}
-          <div
-            className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 md:hidden"
-            style={{
-              paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
-              paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
-              paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-              paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-            }}
-          >
-            {/* Mobile Top Bar */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md">
-                  <CoinIcon className="h-3 w-3" />
-                  <span className="font-mono">{profile.coins}</span>
-                </div>
-                <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[9px] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md">
-                  <span
-                    className={
-                      connectionStatus === 'online'
-                        ? 'h-1.5 w-1.5 rounded-full bg-emerald-400'
-                        : connectionStatus === 'connecting'
-                          ? 'h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400'
-                          : 'h-1.5 w-1.5 rounded-full bg-slate-400'
-                    }
-                  />
-                  <span>{connectionStatus === 'online' ? 'Online' : 'Offline'}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                  className="flex h-6 w-6 items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md"
-                >
-                  {muted ? (
-                    <VolumeOffIcon className="h-3 w-3 text-rose-300" />
-                  ) : (
-                    <VolumeOnIcon className="h-3 w-3 text-emerald-300" />
-                  )}
-                </button>
-              </div>
+        <div
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 lg:p-5"
+          style={{
+            paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.6rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
+          }}
+        >
+          {/* Top Slim HUD Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-sm font-black tracking-tight text-transparent drop-shadow sm:text-lg">
+                KART ARENA
+              </span>
 
-              <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-2.5 py-0.5 text-[9px] font-black tracking-wider text-white uppercase backdrop-blur-md">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>
-                  {gameMode === 'private' && roomCode
-                    ? `${roomPlayers.length}/${MAX_PLAYERS} READY`
-                    : '1 READY'}
-                </span>
-              </div>
-            </div>
+              <input
+                type="text"
+                value={profile.name}
+                onChange={(e) => handleNameChange(e.target.value)}
+                maxLength={16}
+                placeholder="Your name..."
+                className="w-24 rounded-full border border-white/30 bg-slate-900/80 px-2.5 py-1 text-[11px] font-bold text-white outline-none backdrop-blur-md placeholder:text-white/40 focus:border-cyan-400 sm:w-32 sm:text-xs"
+              />
 
-            {/* Mobile Bottom Row: Left Compact Customize/Mode Dock + Bottom-Right PLAY Button */}
-            <div className="flex items-end justify-between gap-2">
-              <div className="pointer-events-auto flex w-[198px] flex-col gap-1.5 rounded-2xl border border-white/40 bg-slate-900/75 p-2.5 text-white shadow-2xl backdrop-blur-md sm:w-[225px]">
-                <div className="flex items-center justify-between">
-                  <span className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-sm font-black tracking-tight text-transparent">
-                    KART ARENA
-                  </span>
-                </div>
-
-                <input
-                  type="text"
-                  value={profile.name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  maxLength={16}
-                  placeholder="Your name..."
-                  className="w-full rounded-lg border border-white/30 bg-slate-950/65 px-2.5 py-1 text-[11px] font-bold text-white outline-none placeholder:text-white/40 focus:border-cyan-400"
-                />
-
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/15 bg-slate-950/55 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('deathmatch')}
-                    className={
-                      matchRules === 'deathmatch'
-                        ? 'rounded-lg bg-cyan-400/90 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase'
-                        : 'rounded-lg py-1 text-[8px] font-bold tracking-wider text-white/70 uppercase'
-                    }
-                  >
-                    Deathmatch
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('elimination')}
-                    className={
-                      matchRules === 'elimination'
-                        ? 'rounded-lg bg-rose-500/90 py-1 text-[8px] font-black tracking-wider text-white uppercase'
-                        : 'rounded-lg py-1 text-[8px] font-bold tracking-wider text-white/70 uppercase'
-                    }
-                  >
-                    Elimination
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-6 gap-1">
-                  {KART_SKINS.map((skin) => {
-                    const selected = profile.selectedSkinId === skin.id;
-                    return (
-                      <button
-                        key={skin.id}
-                        type="button"
-                        onClick={() => handleSelectSkin(skin)}
-                        aria-label={`Select ${skin.name}`}
-                        className={
-                          selected
-                            ? 'relative h-5 overflow-hidden rounded-md border-2 border-white ring-1 ring-cyan-300'
-                            : 'relative h-5 overflow-hidden rounded-md border border-white/30 opacity-85'
-                        }
-                        style={{ backgroundColor: skin.cssBody }}
-                      >
-                        <span
-                          className="absolute right-0 bottom-0 left-0 h-1.5"
-                          style={{ backgroundColor: skin.cssAccent }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-4 gap-1">
-                  {DRIVER_TOPPERS.map((topper) => {
-                    const active = profile.selectedTopperId === topper.id;
-                    return (
-                      <button
-                        key={topper.id}
-                        type="button"
-                        onClick={() => handleSelectTopper(topper.id)}
-                        className={
-                          active
-                            ? 'flex items-center justify-center rounded-lg border border-cyan-300 bg-cyan-400/25 py-1 text-cyan-100'
-                            : 'flex items-center justify-center rounded-lg border border-white/20 bg-white/5 py-1 text-white/75'
-                        }
-                      >
-                        <TopperIcon id={topper.id} className="h-3 w-3" />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={handleOpenFriends}
-                    className="rounded-lg border border-cyan-300/60 bg-cyan-500/20 py-1 text-[8px] font-black tracking-wider text-cyan-100 uppercase"
-                  >
-                    Friends
-                  </button>
-                  <button
-                    type="button"
-                    disabled={adBusy}
-                    onClick={handleRewardFreeCoins}
-                    className="rounded-lg border border-amber-300/70 bg-amber-500/25 py-1 text-[8px] font-black tracking-wider text-amber-200 uppercase disabled:opacity-50"
-                  >
-                    {adBusy ? 'Ad...' : '+100 Coins'}
-                  </button>
-                </div>
-              </div>
-
-              {/* PUBG-Style Bottom-Right Big START / PLAY Button */}
-              <button
-                type="button"
-                onClick={handlePlay}
-                className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border-2 border-amber-100/80 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-6 py-3 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] active:scale-95"
-              >
-                <span className="text-base font-black tracking-widest uppercase">PLAY</span>
-                <span className="text-[8px] font-extrabold tracking-widest uppercase opacity-75">
-                  {matchRules === 'elimination' ? 'Elimination' : 'Deathmatch'}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Desktop Left-Sidebar (>= 768px) */}
-          <div
-            className="pointer-events-none fixed inset-0 z-20 hidden items-center justify-start overflow-y-auto p-5 pl-6 md:flex"
-            style={{
-              paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-              paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-              paddingLeft: 'max(1.25rem, env(safe-area-inset-left))',
-            }}
-          >
-          <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/70 p-5 text-white shadow-2xl backdrop-blur-md">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-amber-300 ring-1 ring-amber-300/60">
-                <CoinIcon className="h-3.5 w-3.5" />
-                <span className="font-mono">{profile.coins}</span>
-              </div>
-              <span
-                className={
-                  connectionStatus === 'online'
-                    ? 'flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-200 uppercase ring-1 ring-emerald-400/50'
-                    : connectionStatus === 'connecting'
-                      ? 'flex items-center gap-1.5 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-200 uppercase ring-1 ring-amber-400/50'
-                      : 'flex items-center gap-1.5 rounded-full bg-slate-800/75 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-300 uppercase ring-1 ring-white/25'
-                }
-              >
+              <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[9px] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md sm:px-2.5 sm:py-1 sm:text-[10px]">
                 <span
                   className={
                     connectionStatus === 'online'
@@ -1127,149 +1001,210 @@ export function App() {
                   {connectionStatus === 'online'
                     ? 'Online'
                     : connectionStatus === 'connecting'
-                      ? 'Connecting...'
-                      : 'Offline Mode'}
+                      ? 'Sync...'
+                      : 'Offline'}
                 </span>
               </span>
+
+              <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md sm:px-2.5 sm:py-1 sm:text-xs">
+                <CoinIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <span className="font-mono">{profile.coins}</span>
+              </div>
+
               <button
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex cursor-pointer items-center gap-1 rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-white transition hover:bg-white/20"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md transition hover:bg-slate-800 sm:h-7 sm:w-7"
               >
                 {muted ? (
-                  <VolumeOffIcon className="h-3.5 w-3.5 text-rose-300" />
+                  <VolumeOffIcon className="h-3 w-3 text-rose-300 sm:h-3.5 sm:w-3.5" />
                 ) : (
-                  <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
+                  <VolumeOnIcon className="h-3 w-3 text-emerald-300 sm:h-3.5 sm:w-3.5" />
                 )}
-                <span>{muted ? 'Muted' : 'SFX'}</span>
               </button>
             </div>
 
-            <div className="text-center">
-              <h1 className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-3xl font-black tracking-tight text-transparent drop-shadow sm:text-4xl">
-                KART ARENA
-              </h1>
+            <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-2.5 py-1 text-[9px] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md sm:px-3.5 sm:text-[10px]">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+              <span>
+                {gameMode === 'private' && roomCode
+                  ? `LOBBY: ${roomPlayers.length}/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS} PLAYERS READY`
+                  : `LOBBY: 1/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS} PLAYERS READY`}
+              </span>
             </div>
+          </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-bold tracking-wider text-sky-200 uppercase">
-                Player Name
-              </label>
-              <input
-                type="text"
-                value={profile.name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                maxLength={16}
-                placeholder="Enter your name..."
-                className="w-full rounded-xl border border-white/35 bg-slate-950/60 px-3.5 py-2.5 text-sm font-bold text-white outline-none placeholder:text-white/40 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/40"
-              />
-            </div>
-
-            {/* Mode Selector: DEATHMATCH vs ELIMINATION */}
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/15 bg-slate-950/50 p-1">
-              <button
-                type="button"
-                onClick={() => handleChangeMatchRules('deathmatch')}
-                className={
-                  matchRules === 'deathmatch'
-                    ? 'cursor-pointer rounded-xl bg-cyan-400/90 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow transition'
-                    : 'cursor-pointer rounded-xl py-2 text-[10px] font-bold tracking-wider text-white/70 uppercase transition hover:bg-white/10'
-                }
-              >
-                Deathmatch
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeMatchRules('elimination')}
-                className={
-                  matchRules === 'elimination'
-                    ? 'cursor-pointer rounded-xl bg-rose-500/90 py-2 text-[10px] font-black tracking-wider text-white uppercase shadow transition'
-                    : 'cursor-pointer rounded-xl py-2 text-[10px] font-bold tracking-wider text-white/70 uppercase transition hover:bg-white/10'
-                }
-              >
-                Elimination
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePlay}
-              className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 py-3.5 text-lg font-black tracking-widest text-slate-950 shadow-xl transition hover:brightness-110 active:scale-[0.98]"
-            >
-              PLAY
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenFriends}
-              className="w-full cursor-pointer rounded-2xl border border-cyan-300/60 bg-cyan-500/20 py-2.5 text-xs font-black tracking-widest text-cyan-100 uppercase shadow-lg transition hover:bg-cyan-500/35 active:scale-[0.98]"
-            >
-              Play With Friends (Room Code)
-            </button>
-
-            {/* Compact Paint & Topper row */}
-            <div className="flex flex-col gap-2.5 border-t border-white/15 pt-3">
-              <div className="grid grid-cols-6 gap-2">
-                {KART_SKINS.map((skin) => {
-                  const selected = profile.selectedSkinId === skin.id;
-                  return (
-                    <button
-                      key={skin.id}
-                      type="button"
-                      onClick={() => handleSelectSkin(skin)}
-                      title={skin.name}
-                      aria-label={`Select ${skin.name}`}
-                      className={
-                        selected
-                          ? 'relative h-8 cursor-pointer overflow-hidden rounded-xl border-2 border-white ring-2 ring-cyan-300 transition scale-105'
-                          : 'relative h-8 cursor-pointer overflow-hidden rounded-xl border border-white/35 opacity-85 transition hover:opacity-100 hover:scale-105'
-                      }
-                      style={{ backgroundColor: skin.cssBody }}
-                    >
-                      <span
-                        className="absolute right-0 bottom-0 left-0 h-2"
-                        style={{ backgroundColor: skin.cssAccent }}
-                      />
-                    </button>
-                  );
-                })}
+          {/* Bottom Dock: Bottom-Left Customizer + Bottom-Right Mode/Friends/PLAY */}
+          <div className="flex flex-wrap items-end justify-between gap-2.5 sm:gap-4">
+            {/* Bottom-Left: Compact Icon Tabs + Paint Swatches / Toppers */}
+            <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-white/35 bg-slate-900/80 p-2 text-white shadow-2xl backdrop-blur-md sm:p-2.5">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setLobbyTab('paint')}
+                  className={
+                    lobbyTab === 'paint'
+                      ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase sm:text-[10px]'
+                      : 'cursor-pointer rounded-lg bg-white/5 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[10px]'
+                  }
+                >
+                  Paint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLobbyTab('topper')}
+                  className={
+                    lobbyTab === 'topper'
+                      ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase sm:text-[10px]'
+                      : 'cursor-pointer rounded-lg bg-white/5 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[10px]'
+                  }
+                >
+                  Custom
+                </button>
+                <button
+                  type="button"
+                  disabled={adBusy}
+                  onClick={handleRewardFreeCoins}
+                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-amber-200 uppercase hover:brightness-110 disabled:opacity-50 sm:text-[10px]"
+                >
+                  <FilmIcon className="h-3 w-3" />
+                  <span>{adBusy ? 'Ad...' : '+100'}</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                {DRIVER_TOPPERS.map((topper) => {
-                  const active = profile.selectedTopperId === topper.id;
-                  return (
-                    <button
-                      key={topper.id}
-                      type="button"
-                      onClick={() => handleSelectTopper(topper.id)}
-                      className={
-                        active
-                          ? 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-cyan-300 bg-cyan-400/25 py-1.5 text-cyan-100 shadow transition'
-                          : 'flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border border-white/20 bg-white/5 py-1.5 text-white/80 transition hover:bg-white/15'
-                      }
-                    >
-                      <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
-                      <span className="text-[9px] font-bold">{topper.name}</span>
-                    </button>
-                  );
-                })}
+              {lobbyTab === 'paint' ? (
+                <div className="grid grid-cols-6 gap-1.5">
+                  {KART_SKINS.map((skin) => {
+                    const selected = profile.selectedSkinId === skin.id;
+                    return (
+                      <button
+                        key={skin.id}
+                        type="button"
+                        onClick={() => handleSelectSkin(skin)}
+                        title={skin.name}
+                        aria-label={`Select ${skin.name}`}
+                        className={
+                          selected
+                            ? 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 transition scale-105 sm:h-7 sm:w-7'
+                            : 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border border-white/35 opacity-85 transition hover:opacity-100 sm:h-7 sm:w-7'
+                        }
+                        style={{ backgroundColor: skin.cssBody }}
+                      >
+                        <span
+                          className="absolute right-0 bottom-0 left-0 h-1.5"
+                          style={{ backgroundColor: skin.cssAccent }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {DRIVER_TOPPERS.map((topper) => {
+                    const active = profile.selectedTopperId === topper.id;
+                    return (
+                      <button
+                        key={topper.id}
+                        type="button"
+                        onClick={() => handleSelectTopper(topper.id)}
+                        className={
+                          active
+                            ? 'flex cursor-pointer items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[9px] font-bold text-cyan-100'
+                            : 'flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[9px] font-bold text-white/75 hover:bg-white/15'
+                        }
+                      >
+                        <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">{topper.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Bottom-Right: Mode Selector + Friends Room Code + Bold PLAY CTA */}
+            <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5">
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/35 bg-slate-900/80 p-2 shadow-2xl backdrop-blur-md">
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('deathmatch')}
+                    className={
+                      matchRules === 'deathmatch'
+                        ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                    }
+                  >
+                    Deathmatch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('elimination')}
+                    className={
+                      matchRules === 'elimination'
+                        ? 'cursor-pointer rounded-lg bg-rose-500/90 px-2 py-1 text-[8px] font-black tracking-wider text-white uppercase sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                    }
+                  >
+                    Elimination
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('grandprix')}
+                    className={
+                      matchRules === 'grandprix'
+                        ? 'cursor-pointer rounded-lg bg-amber-400/90 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                    }
+                  >
+                    Grand Prix
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('team4v4')}
+                    className={
+                      matchRules === 'team4v4'
+                        ? 'cursor-pointer rounded-lg bg-sky-400/95 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                    }
+                  >
+                    4v4 Team
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleOpenFriends}
+                  className="w-full cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-500/20 py-1 text-[9px] font-black tracking-widest text-cyan-100 uppercase transition hover:bg-cyan-500/35 sm:py-1.5 sm:text-[10px]"
+                >
+                  {gameMode === 'private' && roomCode
+                    ? `Room Code: ${roomCode}`
+                    : 'Friends / Room Code'}
+                </button>
               </div>
 
               <button
                 type="button"
-                disabled={adBusy}
-                onClick={handleRewardFreeCoins}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-300/75 bg-gradient-to-r from-amber-500/30 to-yellow-400/25 px-3 py-2 text-[11px] font-black tracking-wider text-amber-200 uppercase shadow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                onClick={handlePlay}
+                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-6 py-3 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95 sm:px-8 sm:py-3.5"
               >
-                <FilmIcon className="h-4 w-4" />
-                <span>{adBusy ? 'Loading Ad...' : 'Free Coins (+100)'}</span>
+                <span className="text-base font-black tracking-widest uppercase sm:text-lg">
+                  PLAY
+                </span>
+                <span className="text-[8px] font-extrabold tracking-widest uppercase opacity-75 sm:text-[9px]">
+                  {matchRules === 'team4v4'
+                    ? '4v4 Team'
+                    : matchRules === 'elimination'
+                      ? 'Elimination'
+                      : matchRules === 'grandprix'
+                        ? 'Grand Prix'
+                        : 'Deathmatch'}
+                </span>
               </button>
             </div>
           </div>
-          </div>
-        </>
+        </div>
       )}
 
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
@@ -1354,6 +1289,13 @@ export function App() {
             ) : (
               <div className="hidden rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md sm:block">
                 PUBLIC
+              </div>
+            )}
+            {matchRules === 'team4v4' && (
+              <div className="flex items-center gap-2 rounded-full border border-white/25 bg-slate-900/80 px-3 py-0.5 font-mono text-[10px] font-black shadow backdrop-blur-md sm:text-xs">
+                <span className="text-sky-300">BLUE {blueScore}</span>
+                <span className="text-white/40">:</span>
+                <span className="text-rose-400">{redScore} RED</span>
               </div>
             )}
             {matchRules === 'elimination' && zoneShrinking && !matchOver && (

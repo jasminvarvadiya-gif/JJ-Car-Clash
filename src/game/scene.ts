@@ -15,8 +15,16 @@ import {
   type ArenaObstacle,
   type KartEntity,
   type KartInput,
+  type TeamId,
 } from './kart';
-import { BotManager, type BotAgent, type LobbySnapshot } from './botManager';
+import {
+  BotManager,
+  MAX_PLAYERS,
+  getBotDifficultyForKills,
+  type BotAgent,
+  type BotDifficultyTier,
+  type LobbySnapshot,
+} from './botManager';
 import { EffectsManager } from './effects';
 import { PickupManager, BOOST_PAD_DURATION, HEALTH_HEAL_AMOUNT } from './pickups';
 import {
@@ -69,6 +77,7 @@ export interface KartOverheadTag {
   hp: number;
   maxHp: number;
   isPlayer: boolean;
+  team?: TeamId;
 }
 
 export interface LeaderboardEntry {
@@ -131,6 +140,8 @@ export interface ArenaSceneCallbacks {
     zoneShrinking: boolean;
     outsideZone: boolean;
     weather: WeatherType;
+    blueScore: number;
+    redScore: number;
   }) => void;
   onLeaderboardChange?: (entries: LeaderboardEntry[]) => void;
   onKillFeedChange?: (items: KillFeedItem[]) => void;
@@ -146,6 +157,7 @@ export interface ArenaSceneCallbacks {
   onPlayerHealed?: (amount: number) => void;
   onLocalStateBroadcast?: (state: RoomKartSyncPayload) => void;
   onMuteChange?: (muted: boolean) => void;
+  onBotDifficultyChange?: (tier: BotDifficultyTier) => void;
 }
 
 export interface ArenaSceneController {
@@ -348,6 +360,7 @@ export function createArenaScene(
   const ZONE_SHRINK_DURATION = 90;
   let zoneRadius = ZONE_MAX_RADIUS;
   let zoneDamageTimer = 0;
+  let lastBotTier: BotDifficultyTier = 'easy';
 
   const zoneGeo = new THREE.CylinderGeometry(1, 1, 22, 48, 1, true);
   const zoneMat = new THREE.MeshBasicMaterial({
@@ -373,8 +386,51 @@ export function createArenaScene(
     spectateTargetId = aliveOthers[nextIdx].id;
   };
 
+  let blueScore = 0;
+  let redScore = 0;
+
+  const assignTeams = () => {
+    if (matchRules !== 'team4v4') {
+      for (const k of karts.values()) {
+        k.team = undefined;
+      }
+      return;
+    }
+    const humans: KartEntity[] = [];
+    const bots: KartEntity[] = [];
+    for (const k of karts.values()) {
+      if (k.isBot) bots.push(k);
+      else humans.push(k);
+    }
+    let blueCount = 0;
+    for (const h of humans) {
+      if (blueCount < 4) {
+        h.team = 'blue';
+        blueCount++;
+      } else {
+        h.team = 'red';
+      }
+    }
+    for (const b of bots) {
+      if (blueCount < 4) {
+        b.team = 'blue';
+        blueCount++;
+      } else {
+        b.team = 'red';
+      }
+    }
+  };
+
   const setMatchRules = (rules: MatchRules) => {
     matchRules = rules;
+    if (rules === 'team4v4') {
+      botManager.setMaxPlayers(8);
+      botManager.setBackfillEnabled(true);
+    } else {
+      botManager.setMaxPlayers(MAX_PLAYERS);
+      botManager.setBackfillEnabled(gameMode === 'solo');
+    }
+    assignTeams();
   };
 
   const spectatePrev = () => cycleSpectate(-1);
@@ -844,12 +900,16 @@ export function createArenaScene(
     zoneRadius = ZONE_MAX_RADIUS;
     zoneDamageTimer = 0;
     zoneMesh.visible = false;
+    blueScore = 0;
+    redScore = 0;
     playerKillStreak = 0;
     killStreakTimer = 0;
+    lastBotTier = 'easy';
     killFeed = [];
     weapons.clear();
     effects.clear();
     pickups.reset();
+    assignTeams();
 
     // Christmas Snowfall weather active across matches
     applyWeather('WINTER');
@@ -1192,20 +1252,38 @@ export function createArenaScene(
         } else if (matchTimeRemaining <= 0) {
           matchEnded = true;
           const standings = emitLeaderboard();
-          const winner = standings[0];
-          const didWin = winner ? winner.isPlayer : true;
-          audio.updateEngine(0, false);
-          audio.stopMusic();
-          audio.playMatchOverJingle(didWin);
-          sdk.gameplayStop();
-          if (didWin) sdk.happytime();
-          callbacks.onMatchOver?.({
-            winnerName: winner ? winner.name : playerKart.name,
-            winnerKills: winner ? winner.kills : 0,
-            winnerIsPlayer: didWin,
-            standings,
-            mode: 'deathmatch',
-          });
+          if (matchRules === 'team4v4') {
+            const blueWon = blueScore >= redScore;
+            const playerOnBlue = playerKart.team !== 'red';
+            const didWin = playerOnBlue ? blueWon : !blueWon;
+            audio.updateEngine(0, false);
+            audio.stopMusic();
+            audio.playMatchOverJingle(didWin);
+            sdk.gameplayStop();
+            if (didWin) sdk.happytime();
+            callbacks.onMatchOver?.({
+              winnerName: blueWon ? 'Blue Team' : 'Red Team',
+              winnerKills: blueWon ? blueScore : redScore,
+              winnerIsPlayer: didWin,
+              standings,
+              mode: 'team4v4',
+            });
+          } else {
+            const winner = standings[0];
+            const didWin = winner ? winner.isPlayer : true;
+            audio.updateEngine(0, false);
+            audio.stopMusic();
+            audio.playMatchOverJingle(didWin);
+            sdk.gameplayStop();
+            if (didWin) sdk.happytime();
+            callbacks.onMatchOver?.({
+              winnerName: winner ? winner.name : playerKart.name,
+              winnerKills: winner ? winner.kills : 0,
+              winnerIsPlayer: didWin,
+              standings,
+              mode: matchRules,
+            });
+          }
         }
       }
 
@@ -1302,7 +1380,8 @@ export function createArenaScene(
               allKarts,
               boxes,
               dt,
-              healthBoxes
+              healthBoxes,
+              playerKart.kills
             );
         updateKartPhysics(
           kart,
@@ -1497,6 +1576,15 @@ export function createArenaScene(
         if (!target || !target.alive || target.invulnTimer > 0) continue;
 
         const attacker = karts.get(hit.attackerId);
+        // Zero friendly fire between teammates in 4v4 Team Battle
+        if (
+          matchRules === 'team4v4' &&
+          attacker?.team &&
+          target.team &&
+          attacker.team === target.team
+        ) {
+          continue;
+        }
         const distToPlayer = Math.hypot(hit.impactX - playerKart.x, hit.impactZ - playerKart.z);
 
         // Shield energy bubble completely blocks incoming rockets, bullets & mines!
@@ -1602,6 +1690,10 @@ export function createArenaScene(
 
           if (attacker && attacker.id !== target.id) {
             attacker.kills += 1;
+            if (matchRules === 'team4v4') {
+              if (attacker.team === 'blue') blueScore += 1;
+              else if (attacker.team === 'red') redScore += 1;
+            }
             leaderboardDirty = true;
             if (attacker.isPlayer && !inMenu) {
               playerKillStreak += 1;
@@ -1644,6 +1736,15 @@ export function createArenaScene(
 
       if (leaderboardDirty) {
         emitLeaderboard();
+        if (gameMode === 'solo') {
+          const nextTier = getBotDifficultyForKills(playerKart.kills);
+          if (nextTier !== lastBotTier) {
+            lastBotTier = nextTier;
+            if (nextTier === 'medium' || nextTier === 'hard') {
+              callbacks.onBotDifficultyChange?.(nextTier);
+            }
+          }
+        }
       }
     }
 
@@ -1675,16 +1776,14 @@ export function createArenaScene(
         syncKartVisuals(lk, dt);
       }
 
-      const isWide = camera.aspect >= 1.1;
       const count = Math.max(1, lobbyKarts.length);
       const sway = Math.sin(now * 0.0005) * 0.45;
-      const camX = (isWide ? 2.4 : 0.8) + sway + (count - 1) * 0.8;
-      const camY = playerKart.groundY + 2.85 + (count - 1) * 0.35;
-      const camZ = -26 + 6.9 + (count - 1) * 1.35;
+      const camX = sway + (count - 1) * 0.45;
+      const camY = playerKart.groundY + 2.95 + (count - 1) * 0.35;
+      const camZ = -26 + 7.4 + (count - 1) * 1.25;
       camera.position.lerp(desiredCamPos.set(camX, camY, camZ), 1 - Math.exp(-6 * rawDt));
 
-      const targetX = isWide ? -1.55 : 0;
-      desiredLookAt.set(targetX, playerKart.groundY + 1.15, -26);
+      desiredLookAt.set(0, playerKart.groundY + 1.0, -26);
       currentLookAt.lerp(desiredLookAt, 1 - Math.exp(-8 * rawDt));
       camera.lookAt(currentLookAt);
     } else {
@@ -1791,6 +1890,7 @@ export function createArenaScene(
             hp: Math.round(k.hp),
             maxHp: k.maxHp,
             isPlayer: k.isPlayer,
+            team: k.team,
           });
         }
         callbacks.onOverheadTags(tags);
@@ -1823,6 +1923,8 @@ export function createArenaScene(
           playerKart.alive &&
           Math.hypot(playerKart.x, playerKart.z) > zoneRadius,
         weather: activeWeather,
+        blueScore,
+        redScore,
       });
       }
     }

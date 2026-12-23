@@ -2,7 +2,21 @@ import { Client, type Room } from 'colyseus.js';
 import { getDefaultServerUrl } from './network';
 import type { WeaponType } from './weapons';
 
-export type MatchRules = 'deathmatch' | 'elimination';
+export type MatchRules = 'deathmatch' | 'elimination' | 'grandprix' | 'team4v4';
+
+function toServerMode(rules: MatchRules): string {
+  if (rules === 'elimination') return 'ELIMINATION';
+  if (rules === 'grandprix') return 'GRANDPRIX';
+  if (rules === 'team4v4') return 'TEAM4V4';
+  return 'DEATHMATCH';
+}
+
+function fromServerMode(mode?: string): MatchRules {
+  if (mode === 'ELIMINATION') return 'elimination';
+  if (mode === 'GRANDPRIX') return 'grandprix';
+  if (mode === 'TEAM4V4') return 'team4v4';
+  return 'deathmatch';
+}
 
 export interface RoomPlayer {
   id: string;
@@ -86,7 +100,7 @@ export class PrivateRoomManager {
     this.matchRules = rules;
     if (this.colyseusRoom && this.isHost) {
       this.colyseusRoom.send('SET_MODE', {
-        mode: rules === 'elimination' ? 'ELIMINATION' : 'DEATHMATCH',
+        mode: toServerMode(rules),
       });
     } else if (this.code && this.isHost) {
       this.broadcast({ type: 'rules', matchRules: rules });
@@ -106,8 +120,11 @@ export class PrivateRoomManager {
   }
 
   public joinRoom(code: string, localId: string, name: string, color: number): void {
-    const clean = code.replace(/\D/g, '').slice(0, 4);
-    if (clean.length !== 4) return;
+    const clean = code.trim().toUpperCase().replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) {
+      this.callbacks.onError?.('Please enter a valid 4-digit room code.');
+      return;
+    }
     this.enterRoom(clean, false, localId, name, color);
     void this.tryConnectColyseus(clean, false, name, color);
   }
@@ -133,17 +150,19 @@ export class PrivateRoomManager {
           roomCode: code,
           name,
           color,
-          mode: this.matchRules === 'elimination' ? 'ELIMINATION' : 'DEATHMATCH',
+          mode: toServerMode(this.matchRules),
         });
       } else {
         const res = await fetch(`${httpBase}/room/${code}`);
         if (!res.ok) {
-          this.callbacks.onError?.('Room code not found on server.');
+          this.leaveRoom();
+          this.callbacks.onError?.('Invalid room code — room not found.');
           return;
         }
         const data = (await res.json()) as { ok?: boolean; roomId?: string };
         if (!data.ok || !data.roomId) {
-          this.callbacks.onError?.('Room code not found.');
+          this.leaveRoom();
+          this.callbacks.onError?.('Invalid room code — room not found.');
           return;
         }
         room = await client.joinById(data.roomId, { name, color });
@@ -169,8 +188,7 @@ export class PrivateRoomManager {
       this.localId = room.sessionId;
 
       room.onMessage('match_started', (payload: { mode?: string }) => {
-        const rules: MatchRules =
-          payload?.mode === 'ELIMINATION' ? 'elimination' : 'deathmatch';
+        const rules: MatchRules = fromServerMode(payload?.mode);
         this.matchRules = rules;
         this.callbacks.onRulesChange?.(rules);
         this.callbacks.onMatchStart?.(rules);
@@ -206,8 +224,7 @@ export class PrivateRoomManager {
         };
       }) => {
         if (!state?.players) return;
-        const nextRules: MatchRules =
-          state.mode === 'ELIMINATION' ? 'elimination' : 'deathmatch';
+        const nextRules: MatchRules = fromServerMode(state.mode);
         if (nextRules !== this.matchRules) {
           this.matchRules = nextRules;
           this.callbacks.onRulesChange?.(nextRules);
@@ -249,7 +266,16 @@ export class PrivateRoomManager {
         this.players = nextPlayers;
         this.emitPlayers();
       });
-    } catch {
+    } catch (err) {
+      if (!asHost) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const lower = msg.toLowerCase();
+        if (lower.includes('full') || lower.includes('maxclients') || lower.includes('locked')) {
+          this.leaveRoom();
+          this.callbacks.onError?.('Room is full or match already started.');
+          return;
+        }
+      }
       // Server unreachable: stay on BroadcastChannel local fallback silently
     }
   }

@@ -47,11 +47,14 @@ export interface KartMeshRig {
   contactShadow: THREE.Mesh;
 }
 
+export type TeamId = 'blue' | 'red';
+
 export interface KartEntity {
   id: string;
   name: string;
   isPlayer: boolean;
   isBot: boolean;
+  team?: TeamId;
   color: number;
   x: number;
   z: number;

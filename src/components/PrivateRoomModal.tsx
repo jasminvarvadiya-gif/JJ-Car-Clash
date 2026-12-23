@@ -33,8 +33,9 @@ export function PrivateRoomModal({
   const [joinInput, setJoinInput] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const canStart = isHost && players.length >= 2;
-  const emptyCount = Math.max(0, maxPlayers - players.length);
+  const slotLimit = matchRules === 'team4v4' ? 4 : maxPlayers;
+  const canStart = isHost && (matchRules === 'team4v4' ? players.length >= 1 : players.length >= 2);
+  const emptyCount = Math.max(0, slotLimit - players.length);
 
   const handleCopy = () => {
     if (!roomCode) return;
@@ -45,7 +46,7 @@ export function PrivateRoomModal({
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = joinInput.replace(/\D/g, '').slice(0, 4);
+    const clean = joinInput.trim().toUpperCase().replace(/\D/g, '').slice(0, 4);
     if (clean.length === 4) {
       onJoinRoom(clean);
     }
@@ -184,15 +185,15 @@ export function PrivateRoomModal({
                 <span>Game Mode</span>
                 {!isHost && <span className="text-cyan-300">Host Controlled</span>}
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 <button
                   type="button"
                   disabled={!isHost}
                   onClick={() => onChangeMatchRules('deathmatch')}
                   className={
                     matchRules === 'deathmatch'
-                      ? 'cursor-pointer rounded-xl border border-cyan-300/80 bg-cyan-500/25 py-2 text-[11px] font-black tracking-wider text-cyan-100 uppercase shadow disabled:cursor-default'
-                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[11px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                      ? 'cursor-pointer rounded-xl border border-cyan-300/80 bg-cyan-500/25 py-2 text-[10px] font-black tracking-wider text-cyan-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[10px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
                   }
                 >
                   Deathmatch
@@ -203,11 +204,35 @@ export function PrivateRoomModal({
                   onClick={() => onChangeMatchRules('elimination')}
                   className={
                     matchRules === 'elimination'
-                      ? 'cursor-pointer rounded-xl border border-rose-300/80 bg-rose-500/30 py-2 text-[11px] font-black tracking-wider text-rose-100 uppercase shadow disabled:cursor-default'
-                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[11px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                      ? 'cursor-pointer rounded-xl border border-rose-300/80 bg-rose-500/30 py-2 text-[10px] font-black tracking-wider text-rose-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[10px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
                   }
                 >
                   Elimination
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onChangeMatchRules('grandprix')}
+                  className={
+                    matchRules === 'grandprix'
+                      ? 'cursor-pointer rounded-xl border border-amber-300/80 bg-amber-500/25 py-2 text-[10px] font-black tracking-wider text-amber-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[10px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                  }
+                >
+                  Grand Prix
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onChangeMatchRules('team4v4')}
+                  className={
+                    matchRules === 'team4v4'
+                      ? 'cursor-pointer rounded-xl border border-sky-300/80 bg-sky-500/25 py-2 text-[10px] font-black tracking-wider text-sky-100 uppercase shadow disabled:cursor-default'
+                      : 'cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[10px] font-bold tracking-wider text-white/60 uppercase transition hover:bg-white/10 disabled:cursor-default'
+                  }
+                >
+                  4v4 Team
                 </button>
               </div>
             </div>
@@ -221,7 +246,7 @@ export function PrivateRoomModal({
                   onClick={onStartMatch}
                   className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3.5 text-sm font-black tracking-widest text-slate-950 uppercase shadow-xl transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Start Match ({players.length}/{maxPlayers})
+                  Start Match ({players.length}/{slotLimit})
                 </button>
                 {!canStart && (
                   <p className="text-center text-[11px] font-semibold text-amber-300">

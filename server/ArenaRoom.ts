@@ -83,7 +83,14 @@ export class ArenaRoom extends Room<GameState> {
 
     const isPrivate = Boolean(options.isPrivate);
     this.state.isPrivate = isPrivate;
-    this.state.mode = options.mode === 'ELIMINATION' ? 'ELIMINATION' : 'DEATHMATCH';
+    const rawMode = options.mode;
+    this.state.mode =
+      rawMode === 'ELIMINATION' || rawMode === 'GRANDPRIX' || rawMode === 'TEAM4V4'
+        ? rawMode
+        : 'DEATHMATCH';
+    if (this.state.mode === 'TEAM4V4') {
+      this.maxClients = 8;
+    }
     this.state.timer = MATCH_DURATION_SECONDS;
     const weatherPool = ['MORNING', 'EVENING', 'RAIN', 'MONSOON', 'WINTER', 'NIGHT'];
     this.state.weather = weatherPool[Math.floor(Math.random() * weatherPool.length)];
@@ -113,6 +120,7 @@ export class ArenaRoom extends Room<GameState> {
       this.state.phase = 'PLAYING';
       this.state.timer = MATCH_DURATION_SECONDS;
       this.elapsedSeconds = 0;
+      void this.lock();
       this.broadcast('match_started', { mode: this.state.mode });
     });
 
@@ -120,8 +128,14 @@ export class ArenaRoom extends Room<GameState> {
     this.onMessage('SET_MODE', (client, payload: { mode?: ServerMatchMode }) => {
       if (!this.state.isPrivate || this.state.phase !== 'LOBBY') return;
       if (client.sessionId !== this.hostSessionId) return;
-      if (payload?.mode === 'DEATHMATCH' || payload?.mode === 'ELIMINATION') {
+      if (
+        payload?.mode === 'DEATHMATCH' ||
+        payload?.mode === 'ELIMINATION' ||
+        payload?.mode === 'GRANDPRIX' ||
+        payload?.mode === 'TEAM4V4'
+      ) {
         this.state.mode = payload.mode;
+        this.maxClients = payload.mode === 'TEAM4V4' ? 8 : MAX_PLAYERS;
         this.setMetadata({ ...this.metadata, mode: payload.mode });
       }
     });

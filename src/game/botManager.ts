@@ -3,6 +3,14 @@ import type { HealthBox, MysteryBox } from './pickups';
 
 export const MAX_PLAYERS = 6;
 
+export type BotDifficultyTier = 'easy' | 'medium' | 'hard';
+
+export function getBotDifficultyForKills(kills: number): BotDifficultyTier {
+  if (kills >= 5) return 'hard';
+  if (kills >= 2) return 'medium';
+  return 'easy';
+}
+
 export type LobbyRole = 'real' | 'bot';
 
 export interface LobbyParticipant {
@@ -73,7 +81,7 @@ function wrapAngle(angle: number): number {
 }
 
 export class BotManager {
-  public readonly maxPlayers = MAX_PLAYERS;
+  public maxPlayers = MAX_PLAYERS;
   private realPlayers = new Map<string, LobbyParticipant>();
   private bots = new Map<string, BotAgent>();
   private nextBotIndex = 0;
@@ -99,6 +107,13 @@ export class BotManager {
 
   public isBackfillEnabled(): boolean {
     return this.backfillEnabled;
+  }
+
+  public setMaxPlayers(max: number): void {
+    const next = Math.max(2, Math.min(8, max));
+    if (this.maxPlayers === next) return;
+    this.maxPlayers = next;
+    this.syncLobbyBots();
   }
 
   public updateRealPlayer(id: string, patch: Partial<Pick<LobbyParticipant, 'name' | 'color'>>): void {
@@ -222,12 +237,20 @@ export class BotManager {
     allKarts: KartEntity[],
     activeBoxes: MysteryBox[],
     dt: number,
-    healthBoxes: HealthBox[] = []
+    healthBoxes: HealthBox[] = [],
+    playerKills = 0
   ): KartInput {
     const bot = this.bots.get(botId);
     if (!bot || !kart.alive) {
       return { throttle: 0, steer: 0, drift: false, fire: false };
     }
+
+    const tier = getBotDifficultyForKills(playerKills);
+    const fireDelayMult = tier === 'easy' ? 1.55 : tier === 'medium' ? 1.0 : 0.68;
+    const steerGain = tier === 'easy' ? 0.85 : tier === 'medium' ? 1.15 : 1.42;
+    const throttleBase = tier === 'easy' ? 0.62 : tier === 'medium' ? 0.78 : 0.94;
+    const throttleTurn = tier === 'easy' ? 0.42 : tier === 'medium' ? 0.52 : 0.64;
+    const allowDrift = tier !== 'easy';
 
     bot.aiFireDelay = Math.max(0, bot.aiFireDelay - dt);
 
@@ -255,11 +278,12 @@ export class BotManager {
       bot.stuckTimer = Math.max(0, bot.stuckTimer - dt * 0.6);
     }
 
-    // Find nearest alive non-invulnerable enemy kart
+    // Find nearest alive non-invulnerable enemy kart (skip teammates in team mode!)
     let nearestEnemy: KartEntity | null = null;
     let nearestEnemyDist = Infinity;
     for (const other of allKarts) {
       if (other.id === kart.id || !other.alive || other.invulnTimer > 0) continue;
+      if (kart.team && other.team && kart.team === other.team) continue;
       const d = Math.hypot(other.x - kart.x, other.z - kart.z);
       if (d < nearestEnemyDist) {
         nearestEnemyDist = d;
@@ -341,48 +365,48 @@ export class BotManager {
       if (kart.weapon.type === 'rocket') {
         if (nearestEnemyDist < 28 && Math.abs(angleToEnemy) < 0.2 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.6 + Math.random() * 1.1;
+          bot.aiFireDelay = (1.4 + Math.random() * 0.9) * fireDelayMult;
         }
       } else if (kart.weapon.type === 'mg') {
         if (nearestEnemyDist < 24 && Math.abs(angleToEnemy) < 0.22 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.26 + Math.random() * 0.22;
+          bot.aiFireDelay = (0.24 + Math.random() * 0.2) * fireDelayMult;
         }
       } else if (kart.weapon.type === 'mine') {
         // Drop mine when enemy is close behind or in high-traffic zone
         const isBehind = Math.abs(angleToEnemy) > 1.85 && nearestEnemyDist < 16;
         if ((isBehind || (nearestEnemyDist < 12 && Math.random() < dt * 0.3)) && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.8;
+          bot.aiFireDelay = 1.6 * fireDelayMult;
         }
       } else if (kart.weapon.type === 'shield') {
         // Activate shield when low HP or an enemy is nearby
         if ((kart.hp < 65 || nearestEnemyDist < 22) && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.4;
+          bot.aiFireDelay = 1.2 * fireDelayMult;
         }
       } else if (kart.weapon.type === 'emp') {
         // Trigger EMP shockwave only when an enemy is very close
         if (nearestEnemyDist < 10.5 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.4;
+          bot.aiFireDelay = 1.2 * fireDelayMult;
         }
       } else if (kart.weapon.type === 'homing') {
         // Fire homing missile at visible enemy within moderate range
         if (!nearestEnemy.isHidden && nearestEnemyDist < 42 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.7 + Math.random() * 0.8;
+          bot.aiFireDelay = (1.5 + Math.random() * 0.7) * fireDelayMult;
         }
       } else if (kart.weapon.type === 'disc') {
         if (nearestEnemyDist < 34 && Math.abs(angleToEnemy) < 0.26 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.6 + Math.random() * 0.7;
+          bot.aiFireDelay = (1.4 + Math.random() * 0.6) * fireDelayMult;
         }
       } else if (kart.weapon.type === 'spread') {
         // Fire shotgun burst in close-range fights
         if (nearestEnemyDist < 18 && Math.abs(angleToEnemy) < 0.3 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.4 + Math.random() * 0.6;
+          bot.aiFireDelay = (1.2 + Math.random() * 0.5) * fireDelayMult;
         }
       }
     } else {
@@ -427,16 +451,16 @@ export class BotManager {
     const angleDiff = wrapAngle(desiredHeading - kart.heading);
 
     // Remember kart heading convention: right turn decreases heading, left increases
-    const steer = Math.max(-1, Math.min(1, -angleDiff * 1.05));
+    const steer = Math.max(-1, Math.min(1, -angleDiff * steerGain));
 
-    // Occasional fun drift on sharper corners
-    if (Math.abs(angleDiff) > 0.65 && kart.speed > 14) {
+    // Occasional fun drift on sharper corners (Medium / Hard tiers)
+    if (allowDrift && Math.abs(angleDiff) > 0.65 && kart.speed > 13) {
       bot.driftTimer = 0.5;
     } else {
       bot.driftTimer = Math.max(0, bot.driftTimer - dt);
     }
 
-    const throttle = Math.abs(angleDiff) > 1.35 ? 0.48 : 0.76;
+    const throttle = Math.abs(angleDiff) > 1.35 ? throttleTurn : throttleBase;
     return {
       throttle,
       steer,
