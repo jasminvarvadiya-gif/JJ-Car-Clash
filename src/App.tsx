@@ -1356,11 +1356,27 @@ export function App() {
             )}
           </div>
 
-          {/* Top-Right Cluster: Settings Gear button beside Circular Radar Mini-Map */}
+          {/* Top-Right Cluster: Direct Exit-to-Lobby button + Settings Gear + Circular Radar Mini-Map */}
           <div
-            className="fixed top-2.5 right-2.5 z-20 flex items-start gap-2 sm:top-3.5 sm:right-3.5"
+            className="fixed top-2.5 right-2.5 z-20 flex items-start gap-1.5 sm:top-3.5 sm:right-3.5 sm:gap-2"
             style={{ paddingTop: 'env(safe-area-inset-top)', paddingRight: 'env(safe-area-inset-right)' }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                setShowSettingsMenu(false);
+                handleReturnToMenu();
+              }}
+              aria-label="Exit to Lobby"
+              className="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-rose-300/45 bg-rose-500/25 px-2.5 text-[10px] font-black tracking-wider text-rose-100 uppercase shadow-lg backdrop-blur-md transition hover:bg-rose-500/45 active:scale-95 sm:h-9 sm:px-3 sm:text-[11px]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3.5 w-3.5 shrink-0">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Lobby</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowSettingsMenu((s) => !s)}
