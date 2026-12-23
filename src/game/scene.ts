@@ -332,7 +332,6 @@ export function createArenaScene(
   // Match & Kill Feed state
   let inMenu = true;
   let isPaused = false;
-  let menuOrbitAngle = 0.65;
   let matchRules: MatchRules = 'deathmatch';
   let matchTimeRemaining = MATCH_DURATION_SECONDS;
   let matchElapsed = 0;
@@ -916,13 +915,10 @@ export function createArenaScene(
     sdk.gameplayStart();
   };
 
-  let showMenuPreview = false;
-
   const returnToMenu = () => {
     inMenu = true;
-    showMenuPreview = false;
     matchEnded = false;
-    playerKart.rig.root.visible = false;
+    playerKart.rig.root.visible = true;
     audio.updateEngine(0, false);
     audio.setRainAmbience(0);
     audio.stopMusic();
@@ -930,7 +926,6 @@ export function createArenaScene(
   };
 
   const setMenuPreviewVisible = (visible: boolean) => {
-    showMenuPreview = visible;
     if (inMenu) {
       playerKart.rig.root.visible = visible;
     }
@@ -1658,32 +1653,40 @@ export function createArenaScene(
     // Update particles & camera shake
     const { shakeX, shakeY } = effects.update(dt);
 
-    // Camera: scenic overview by default in menu, or orbit around kart when customizing
+    // Camera & 3D Starting Grid Lobby in Main Menu
     if (inMenu) {
-      if (showMenuPreview) {
-        playerKart.rig.root.visible = true;
-        menuOrbitAngle += dt * 0.42;
-        const orbitR = 7.6;
-        const focusX = playerKart.x;
-        const focusZ = playerKart.z;
-        const focusY = playerKart.groundY + 1.35;
-        camera.position.set(
-          focusX + Math.sin(menuOrbitAngle) * orbitR,
-          playerKart.groundY + 3.95,
-          focusZ + Math.cos(menuOrbitAngle) * orbitR
-        );
-        camera.lookAt(focusX, focusY, focusZ);
-      } else {
-        playerKart.rig.root.visible = false;
-        menuOrbitAngle += dt * 0.18;
-        const orbitR = 54;
-        camera.position.set(
-          Math.sin(menuOrbitAngle) * orbitR,
-          26,
-          Math.cos(menuOrbitAngle) * orbitR
-        );
-        camera.lookAt(0, 4, 0);
+      const lobbyKarts: KartEntity[] = [];
+      for (const k of karts.values()) {
+        const shouldShow = gameMode === 'private' ? !k.isBot : k.isPlayer;
+        k.rig.root.visible = shouldShow;
+        if (shouldShow) lobbyKarts.push(k);
       }
+
+      // Line up real players on P1..Pn starting grid; in Solo only P1 (your kart) is shown
+      const gridSpacing = 3.8;
+      const startX = -((lobbyKarts.length - 1) * gridSpacing) * 0.5;
+      for (let i = 0; i < lobbyKarts.length; i++) {
+        const lk = lobbyKarts[i];
+        lk.x = startX + i * gridSpacing;
+        lk.z = -26;
+        lk.heading = 0.22;
+        lk.groundY = getTerrainHeight(lk.x, lk.z);
+        lk.speed = 0;
+        syncKartVisuals(lk, dt);
+      }
+
+      const isWide = camera.aspect >= 1.1;
+      const count = Math.max(1, lobbyKarts.length);
+      const sway = Math.sin(now * 0.0005) * 0.45;
+      const camX = (isWide ? 2.4 : 0.8) + sway + (count - 1) * 0.8;
+      const camY = playerKart.groundY + 2.85 + (count - 1) * 0.35;
+      const camZ = -26 + 6.9 + (count - 1) * 1.35;
+      camera.position.lerp(desiredCamPos.set(camX, camY, camZ), 1 - Math.exp(-6 * rawDt));
+
+      const targetX = isWide ? -1.55 : 0;
+      desiredLookAt.set(targetX, playerKart.groundY + 1.15, -26);
+      currentLookAt.lerp(desiredLookAt, 1 - Math.exp(-8 * rawDt));
+      camera.lookAt(currentLookAt);
     } else {
       // Camera follows local player, or automatically spectates an alive kart when eliminated
       let focusKart = playerKart;
@@ -1764,12 +1767,13 @@ export function createArenaScene(
     if (telemetryTimer >= 0.06) {
       telemetryTimer = 0;
 
-      if (!inMenu && callbacks.onOverheadTags) {
+      if (callbacks.onOverheadTags) {
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
         const tags: KartOverheadTag[] = [];
         for (const k of allKarts) {
-          if (!k.alive || !k.rig.root.visible) continue;
+          if (!k.rig.root.visible) continue;
+          if (!inMenu && !k.alive) continue;
           const distSq =
             (k.x - camera.position.x) * (k.x - camera.position.x) +
             (k.z - camera.position.z) * (k.z - camera.position.z);

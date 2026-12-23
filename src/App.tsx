@@ -492,8 +492,6 @@ export function App() {
     );
   };
 
-  const [showCustomizePreview, setShowCustomizePreview] = useState(false);
-
   const handleSelectSkin = (skin: KartSkin) => {
     updateProfile((p) => ({ ...p, selectedSkinId: skin.id }));
     controllerRef.current?.setPlayerAppearance(
@@ -501,8 +499,6 @@ export function App() {
       skin,
       profileRef.current.selectedTopperId
     );
-    setShowCustomizePreview(true);
-    controllerRef.current?.setMenuPreviewVisible(true);
   };
 
   const handleSelectTopper = (topperId: TopperId) => {
@@ -513,8 +509,6 @@ export function App() {
       skin,
       topperId
     );
-    setShowCustomizePreview(true);
-    controllerRef.current?.setMenuPreviewVisible(true);
   };
 
   const handleChangeMatchRules = (rules: MatchRules) => {
@@ -539,7 +533,6 @@ export function App() {
     setMatchCoinsEarned(0);
     setReviveUsed(false);
     setCoinsDoubled(false);
-    setShowCustomizePreview(false);
     setScreen('matchmaking');
   };
 
@@ -645,7 +638,6 @@ export function App() {
 
   const handleReturnToMenu = () => {
     setMatchOver(null);
-    setShowCustomizePreview(false);
     setScreen('menu');
     controllerRef.current?.returnToMenu();
   };
@@ -726,6 +718,41 @@ export function App() {
             background: `radial-gradient(circle at center, rgba(255,255,255,${impactFlash * 0.48}) 0%, rgba(249,115,22,${impactFlash * 0.42}) 48%, rgba(234,88,12,${impactFlash * 0.25}) 100%)`,
           }}
         />
+      )}
+
+      {/* Floating 3D-to-2D Lobby Overhead Tags: NAME + READY */}
+      {screen === 'menu' && overheadTags.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+          {overheadTags.map((tag) => (
+            <div
+              key={`lobby-${tag.id}`}
+              style={{ left: tag.x, top: tag.y }}
+              className="flex -translate-x-1/2 -translate-y-full flex-col items-center gap-0.5 absolute"
+            >
+              <span className="rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-black tracking-wider text-white uppercase shadow backdrop-blur-sm">
+                {tag.name}
+              </span>
+              <span className="rounded-full border border-emerald-300/80 bg-emerald-500/85 px-2 py-0.5 text-[8px] font-black tracking-widest text-slate-950 uppercase shadow">
+                READY
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Top-Right Lobby Status Pill (Menu) */}
+      {screen === 'menu' && (
+        <div
+          className="pointer-events-none fixed top-3 right-3 z-20 hidden items-center gap-2 rounded-full border border-white/25 bg-slate-900/75 px-3.5 py-1.5 text-[10px] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md sm:flex"
+          style={{ paddingTop: 'max(0.375rem, env(safe-area-inset-top))' }}
+        >
+          <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+          <span>
+            {gameMode === 'private' && roomCode
+              ? `LOBBY: ${roomPlayers.length}/${MAX_PLAYERS} PLAYERS READY`
+              : 'LOBBY: 1 PLAYER READY'}
+          </span>
+        </div>
       )}
 
       {/* Floating 3D-to-2D Kart Overhead Tags: YOU (100 HP) + slim enemy HP bars */}
@@ -879,14 +906,15 @@ export function App() {
         />
       )}
 
-      {/* ===================== CLEAN NORMAL MAIN MENU ===================== */}
+      {/* ===================== LEFT-SIDEBAR + 3D STARTING GRID LOBBY ===================== */}
       {screen === 'menu' && (
         <div
-          className={
-            showCustomizePreview
-              ? 'pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:justify-start sm:p-6 sm:pl-8'
-              : 'pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:p-6'
-          }
+          className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-3 sm:justify-start sm:p-5 sm:pl-6"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+          }}
         >
           <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3.5 rounded-3xl border border-white/55 bg-slate-900/70 p-5 text-white shadow-2xl backdrop-blur-md">
             <div className="flex items-center justify-between gap-2">

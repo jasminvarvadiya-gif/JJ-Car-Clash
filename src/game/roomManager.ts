@@ -1,3 +1,5 @@
+import { Client, type Room } from 'colyseus.js';
+import { getDefaultServerUrl } from './network';
 import type { WeaponType } from './weapons';
 
 export type MatchRules = 'deathmatch' | 'elimination';
@@ -38,6 +40,7 @@ export interface RoomManagerCallbacks {
   onRulesChange?: (rules: MatchRules) => void;
   onMatchStart?: (rules: MatchRules) => void;
   onRemoteState?: (state: RoomKartSyncPayload) => void;
+  onError?: (message: string) => void;
 }
 
 export function generateRoomCode(): string {
@@ -57,8 +60,10 @@ export class PrivateRoomManager {
   private matchRules: MatchRules = 'deathmatch';
   private players = new Map<string, RoomPlayer>();
   private channel: BroadcastChannel | null = null;
+  private colyseusRoom: Room | null = null;
   private callbacks: RoomManagerCallbacks;
   private heartbeatTimer: number | null = null;
+  private lastStateSentAt = 0;
 
   constructor(callbacks: RoomManagerCallbacks = {}) {
     this.callbacks = callbacks;
@@ -79,7 +84,11 @@ export class PrivateRoomManager {
   public setMatchRules(rules: MatchRules): void {
     if (this.code && !this.isHost) return;
     this.matchRules = rules;
-    if (this.code && this.isHost) {
+    if (this.colyseusRoom && this.isHost) {
+      this.colyseusRoom.send('SET_MODE', {
+        mode: rules === 'elimination' ? 'ELIMINATION' : 'DEATHMATCH',
+      });
+    } else if (this.code && this.isHost) {
       this.broadcast({ type: 'rules', matchRules: rules });
     }
     this.callbacks.onRulesChange?.(rules);
@@ -92,6 +101,7 @@ export class PrivateRoomManager {
   public createRoom(localId: string, name: string, color: number): string {
     const code = generateRoomCode();
     this.enterRoom(code, true, localId, name, color);
+    void this.tryConnectColyseus(code, true, name, color);
     return code;
   }
 
@@ -99,6 +109,149 @@ export class PrivateRoomManager {
     const clean = code.replace(/\D/g, '').slice(0, 4);
     if (clean.length !== 4) return;
     this.enterRoom(clean, false, localId, name, color);
+    void this.tryConnectColyseus(clean, false, name, color);
+  }
+
+  private async tryConnectColyseus(
+    code: string,
+    asHost: boolean,
+    name: string,
+    color: number
+  ): Promise<void> {
+    const wsUrl = getDefaultServerUrl();
+    const httpBase = wsUrl
+      .replace(/^wss:\/\//i, 'https://')
+      .replace(/^ws:\/\//i, 'http://')
+      .replace(/\/+$/, '');
+
+    try {
+      const client = new Client(wsUrl);
+      let room: Room;
+      if (asHost) {
+        room = await client.create('arena', {
+          isPrivate: true,
+          roomCode: code,
+          name,
+          color,
+          mode: this.matchRules === 'elimination' ? 'ELIMINATION' : 'DEATHMATCH',
+        });
+      } else {
+        const res = await fetch(`${httpBase}/room/${code}`);
+        if (!res.ok) {
+          this.callbacks.onError?.('Room code not found on server.');
+          return;
+        }
+        const data = (await res.json()) as { ok?: boolean; roomId?: string };
+        if (!data.ok || !data.roomId) {
+          this.callbacks.onError?.('Room code not found.');
+          return;
+        }
+        room = await client.joinById(data.roomId, { name, color });
+      }
+
+      // If user already left while connecting, close cleanly
+      if (this.code !== code) {
+        await room.leave();
+        return;
+      }
+
+      // Connected to real online Colyseus room — stop BroadcastChannel fallback
+      if (this.heartbeatTimer !== null) {
+        window.clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+      }
+      if (this.channel) {
+        this.channel.close();
+        this.channel = null;
+      }
+
+      this.colyseusRoom = room;
+      this.localId = room.sessionId;
+
+      room.onMessage('match_started', (payload: { mode?: string }) => {
+        const rules: MatchRules =
+          payload?.mode === 'ELIMINATION' ? 'elimination' : 'deathmatch';
+        this.matchRules = rules;
+        this.callbacks.onRulesChange?.(rules);
+        this.callbacks.onMatchStart?.(rules);
+      });
+
+      room.onMessage('error', (payload: { message?: string }) => {
+        if (payload?.message) this.callbacks.onError?.(payload.message);
+      });
+
+      room.onStateChange((state: {
+        mode?: string;
+        players?: {
+          forEach: (
+            cb: (
+              p: {
+                id?: string;
+                name?: string;
+                color?: number;
+                x?: number;
+                z?: number;
+                rotY?: number;
+                speed?: number;
+                hp?: number;
+                kills?: number;
+                alive?: boolean;
+                isBot?: boolean;
+                isHost?: boolean;
+                activeWeapon?: string;
+              },
+              key: string
+            ) => void
+          ) => void;
+        };
+      }) => {
+        if (!state?.players) return;
+        const nextRules: MatchRules =
+          state.mode === 'ELIMINATION' ? 'elimination' : 'deathmatch';
+        if (nextRules !== this.matchRules) {
+          this.matchRules = nextRules;
+          this.callbacks.onRulesChange?.(nextRules);
+        }
+
+        const nextPlayers = new Map<string, RoomPlayer>();
+        state.players.forEach((p, key) => {
+          if (p.isBot) return;
+          const id = p.id || key;
+          const isLocal = id === room.sessionId;
+          if (isLocal) {
+            this.isHost = Boolean(p.isHost);
+          }
+          nextPlayers.set(id, {
+            id,
+            name: p.name || 'Racer',
+            color: typeof p.color === 'number' ? p.color : 0x06b6d4,
+            isHost: Boolean(p.isHost),
+            isLocal,
+            lastSeen: Date.now(),
+          });
+          if (!isLocal && typeof p.x === 'number' && typeof p.z === 'number') {
+            this.callbacks.onRemoteState?.({
+              id,
+              name: p.name || 'Racer',
+              color: typeof p.color === 'number' ? p.color : 0x06b6d4,
+              x: p.x,
+              z: p.z,
+              heading: typeof p.rotY === 'number' ? p.rotY : 0,
+              speed: typeof p.speed === 'number' ? p.speed : 0,
+              hp: typeof p.hp === 'number' ? p.hp : 100,
+              kills: typeof p.kills === 'number' ? p.kills : 0,
+              alive: p.alive !== false,
+              weaponType: (p.activeWeapon || null) as WeaponType | null,
+            });
+          }
+        });
+
+        this.players = nextPlayers;
+        this.emitPlayers();
+      });
+    } catch {
+      // Server unreachable: stay on BroadcastChannel local fallback silently
+    }
   }
 
   private enterRoom(
@@ -172,12 +325,29 @@ export class PrivateRoomManager {
 
   public startMatch(): boolean {
     if (!this.isHost || this.players.size < 2) return false;
+    if (this.colyseusRoom) {
+      this.colyseusRoom.send('START_MATCH');
+      return true;
+    }
     this.broadcast({ type: 'start', matchRules: this.matchRules });
     this.callbacks.onMatchStart?.(this.matchRules);
     return true;
   }
 
   public sendKartState(state: RoomKartSyncPayload): void {
+    if (this.colyseusRoom) {
+      const now = performance.now();
+      if (now - this.lastStateSentAt < 50) return;
+      this.lastStateSentAt = now;
+      this.colyseusRoom.send('state', {
+        x: state.x,
+        z: state.z,
+        rotY: state.heading,
+        speed: state.speed,
+        activeWeapon: state.weaponType || '',
+      });
+      return;
+    }
     if (!this.channel) return;
     this.broadcast({ type: 'state', state });
   }
@@ -186,6 +356,10 @@ export class PrivateRoomManager {
     if (this.heartbeatTimer !== null) {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    if (this.colyseusRoom) {
+      void this.colyseusRoom.leave();
+      this.colyseusRoom = null;
     }
     if (this.channel) {
       this.broadcast({ type: 'leave', id: this.localId });
