@@ -38,7 +38,7 @@ export interface BoostPad {
 
 export const HEALTH_HEAL_AMOUNT = 40;
 export const BOOST_PAD_DURATION = 1.8;
-const RESPAWN_DELAY = 6.0;
+const RESPAWN_DELAY = 2.5;
 const HEALTH_RESPAWN_DELAY = 12.0;
 const PICKUP_RADIUS = 2.65;
 const BOOST_PAD_RADIUS = 4.2;
@@ -50,11 +50,15 @@ const BOOST_PAD_COORDS: Array<{ x: number; z: number; heading: number }> = [
   { x: -16, z: 16, heading: Math.atan2(-14, 14) },  // leading up SW hill
 ];
 
-// 10 symmetrical Mystery Box positions for the 160x160 valley
+// 14 symmetrical Mystery Box positions for the 160x160 valley
 // Includes 2 high-ground reward boxes perched right on top of the NW & SE mountain hills!
 const BOX_COORDS: Array<[number, number]> = [
   [-12, 0],
   [12, 0],
+  [0, -16],
+  [0, 16],
+  [-32, 0],
+  [32, 0],
   [0, -32],
   [0, 32],
   [-30, -30], // NW hill peak high-ground reward

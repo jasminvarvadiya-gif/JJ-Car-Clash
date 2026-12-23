@@ -339,49 +339,50 @@ export class BotManager {
       );
 
       if (kart.weapon.type === 'rocket') {
-        if (nearestEnemyDist < 34 && Math.abs(angleToEnemy) < 0.24 && bot.aiFireDelay <= 0) {
+        if (nearestEnemyDist < 28 && Math.abs(angleToEnemy) < 0.2 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.8 + Math.random() * 0.6;
+          bot.aiFireDelay = 1.6 + Math.random() * 1.1;
         }
       } else if (kart.weapon.type === 'mg') {
-        if (nearestEnemyDist < 30 && Math.abs(angleToEnemy) < 0.28 && bot.aiFireDelay <= 0) {
+        if (nearestEnemyDist < 24 && Math.abs(angleToEnemy) < 0.22 && bot.aiFireDelay <= 0) {
           wantFire = true;
+          bot.aiFireDelay = 0.26 + Math.random() * 0.22;
         }
       } else if (kart.weapon.type === 'mine') {
         // Drop mine when enemy is close behind or in high-traffic zone
-        const isBehind = Math.abs(angleToEnemy) > 1.85 && nearestEnemyDist < 18;
-        if ((isBehind || (nearestEnemyDist < 14 && Math.random() < dt * 0.45)) && bot.aiFireDelay <= 0) {
+        const isBehind = Math.abs(angleToEnemy) > 1.85 && nearestEnemyDist < 16;
+        if ((isBehind || (nearestEnemyDist < 12 && Math.random() < dt * 0.3)) && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.0;
+          bot.aiFireDelay = 1.8;
         }
       } else if (kart.weapon.type === 'shield') {
         // Activate shield when low HP or an enemy is nearby
-        if ((kart.hp < 75 || nearestEnemyDist < 28) && bot.aiFireDelay <= 0) {
+        if ((kart.hp < 65 || nearestEnemyDist < 22) && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.6;
+          bot.aiFireDelay = 1.4;
         }
       } else if (kart.weapon.type === 'emp') {
-        // Trigger EMP shockwave only when an enemy is caught within ~12.5 units
-        if (nearestEnemyDist < 12.5 && bot.aiFireDelay <= 0) {
+        // Trigger EMP shockwave only when an enemy is very close
+        if (nearestEnemyDist < 10.5 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.5;
+          bot.aiFireDelay = 1.4;
         }
       } else if (kart.weapon.type === 'homing') {
-        // Fire homing missile at any visible enemy within lock range
-        if (!nearestEnemy.isHidden && nearestEnemyDist < 58 && bot.aiFireDelay <= 0) {
+        // Fire homing missile at visible enemy within moderate range
+        if (!nearestEnemy.isHidden && nearestEnemyDist < 42 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.7;
+          bot.aiFireDelay = 1.7 + Math.random() * 0.8;
         }
       } else if (kart.weapon.type === 'disc') {
-        if (nearestEnemyDist < 42 && Math.abs(angleToEnemy) < 0.34 && bot.aiFireDelay <= 0) {
+        if (nearestEnemyDist < 34 && Math.abs(angleToEnemy) < 0.26 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.75;
+          bot.aiFireDelay = 1.6 + Math.random() * 0.7;
         }
       } else if (kart.weapon.type === 'spread') {
         // Fire shotgun burst in close-range fights
-        if (nearestEnemyDist < 22 && Math.abs(angleToEnemy) < 0.38 && bot.aiFireDelay <= 0) {
+        if (nearestEnemyDist < 18 && Math.abs(angleToEnemy) < 0.3 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 0.55;
+          bot.aiFireDelay = 1.4 + Math.random() * 0.6;
         }
       }
     } else {
@@ -426,7 +427,7 @@ export class BotManager {
     const angleDiff = wrapAngle(desiredHeading - kart.heading);
 
     // Remember kart heading convention: right turn decreases heading, left increases
-    const steer = Math.max(-1, Math.min(1, -angleDiff * 1.45));
+    const steer = Math.max(-1, Math.min(1, -angleDiff * 1.05));
 
     // Occasional fun drift on sharper corners
     if (Math.abs(angleDiff) > 0.65 && kart.speed > 14) {
@@ -435,7 +436,7 @@ export class BotManager {
       bot.driftTimer = Math.max(0, bot.driftTimer - dt);
     }
 
-    const throttle = Math.abs(angleDiff) > 1.35 ? 0.55 : 0.88;
+    const throttle = Math.abs(angleDiff) > 1.35 ? 0.48 : 0.76;
     return {
       throttle,
       steer,
