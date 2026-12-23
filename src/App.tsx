@@ -46,7 +46,7 @@ import {
 import type { WeatherType } from './game/weather';
 import { PrivateRoomModal } from './components/PrivateRoomModal';
 import { LoadingScreen } from './components/LoadingScreen';
-import { trackAnalyticsJoin } from './game/analyticsClient';
+import { trackAnalyticsJoin, trackAnalyticsMatchEnd } from './game/analyticsClient';
 import { PrivateRoomManager, type MatchRules, type RoomPlayer } from './game/roomManager';
 import {
   checkServerHealth,
@@ -250,6 +250,9 @@ export function App() {
   const [pickupToast, setPickupToast] = useState<{ id: number; type: WeaponState['type']; label: string } | null>(null);
   const [botTierToast, setBotTierToast] = useState<{ id: number; text: string } | null>(null);
   const botTierTimerRef = useRef<number | null>(null);
+  const matchStartMsRef = useRef<number>(Date.now());
+  const playerDeathsRef = useRef<number>(0);
+  const prevAliveRef = useRef<boolean>(true);
   const [weaponPopKey, setWeaponPopKey] = useState(0);
   const [damageFlash, setDamageFlash] = useState(false);
   const [healFlash, setHealFlash] = useState(false);
@@ -382,8 +385,29 @@ export function App() {
           setMatchCoinsEarned(matchCoinsRef.current);
           updateProfile((p) => ({ ...p, coins: p.coins + COINS_WIN_BONUS }));
         }
+        if (summary) {
+          const playerEntry = summary.standings.find((s) => s.isPlayer);
+          const placementIdx = summary.standings.findIndex((s) => s.isPlayer);
+          const rules = summary.mode ?? 'deathmatch';
+          const durationSec = Math.max(1, Math.round((Date.now() - matchStartMsRef.current) / 1000));
+          void trackAnalyticsMatchEnd({
+            playerName: profileRef.current.name || 'You',
+            rules,
+            roomType: roomManagerRef.current?.getCode() ? 'private_code' : 'quickmatch',
+            roomCode: roomManagerRef.current?.getCode() ?? null,
+            kills: playerEntry?.kills ?? 0,
+            deaths: playerDeathsRef.current,
+            placement: placementIdx >= 0 ? placementIdx + 1 : null,
+            teamWin: rules === 'team4v4' ? summary.winnerIsPlayer : null,
+            durationSec,
+          });
+        }
       },
       onPlayerTelemetry: (data) => {
+        if (prevAliveRef.current && !data.alive) {
+          playerDeathsRef.current += 1;
+        }
+        prevAliveRef.current = data.alive;
         setDriftCharge(data.driftCharge);
         setIsBoosting(data.isBoosting);
         setHp(data.hp);
@@ -566,6 +590,9 @@ export function App() {
 
   const handleMatchmakingComplete = useCallback(() => {
     const safeName = profileRef.current.name.trim() || 'You';
+    matchStartMsRef.current = Date.now();
+    playerDeathsRef.current = 0;
+    prevAliveRef.current = true;
     setScreen('playing');
     controllerRef.current?.startMatch();
     void trackAnalyticsJoin({
@@ -977,8 +1004,13 @@ export function App() {
           {/* Top Slim HUD Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-sm font-black tracking-tight text-transparent drop-shadow sm:text-lg">
-                KART ARENA
+              <img
+                src="/logo.jpg"
+                alt="Kart Legends"
+                className="h-9 w-9 rounded-xl border border-white/30 bg-white object-cover shadow-md sm:h-11 sm:w-11"
+              />
+              <span className="bg-gradient-to-r from-amber-300 via-white to-cyan-300 bg-clip-text text-sm font-black tracking-tight text-transparent drop-shadow sm:text-lg">
+                KART LEGENDS
               </span>
 
               <input

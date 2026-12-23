@@ -50,10 +50,15 @@ export function LoadingScreen({ visible, progress, statusText }: LoadingScreenPr
         <span>3D Battle Arena</span>
       </div>
 
-      {/* Centerpiece: Animated SVG Kart/Wheel + Title + Progress Bar */}
-      <div className="flex w-full max-w-sm flex-col items-center gap-5 rounded-3xl border border-white/80 bg-white/65 px-8 py-8 text-center shadow-[0_18px_50px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-        {/* Minimalist animated SVG Kart */}
-        <div className="relative flex h-20 w-24 items-center justify-center">
+      {/* Centerpiece: Kart Legends Logo + Title + Progress Bar */}
+      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl border border-white/80 bg-white/70 px-7 py-6 text-center shadow-[0_18px_50px_rgba(15,23,42,0.12)] backdrop-blur-xl">
+        <img
+          src="/logo.jpg"
+          alt="Kart Legends"
+          className="h-28 w-28 animate-bounce rounded-2xl object-contain shadow-md"
+        />
+        {/* Hidden legacy svg spacer removed cleanly */}
+        <div className="hidden">
           <svg
             viewBox="0 0 96 64"
             fill="none"

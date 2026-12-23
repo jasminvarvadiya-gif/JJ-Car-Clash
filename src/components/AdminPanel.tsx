@@ -5,7 +5,8 @@ interface SessionRow {
   session_id: string;
   player_name: string;
   ip?: string;
-  device: 'mobile' | 'desktop';
+  device: 'mobile' | 'tablet' | 'desktop';
+  browser_os?: string;
   country: string;
   city: string;
   referrer: string;
@@ -18,19 +19,36 @@ interface SessionRow {
   active: boolean;
 }
 
+interface MatchRow {
+  match_id: string;
+  player_name: string;
+  mode: string;
+  room_type: string;
+  room_code: string | null;
+  kills: number;
+  deaths: number;
+  placement: number | null;
+  team_win: boolean | null;
+  duration_sec: number;
+  ended_at: string;
+}
+
 interface AdminStats {
   livePlayers: number;
   activeRooms: number;
   quickMatches: number;
   privateRooms: number;
   totalSessionsToday: number;
+  totalMatchesToday?: number;
   avgPlaytimeSec: number;
   totalPlaytimeSec: number;
   topCountries: Array<{ label: string; count: number }>;
   topReferrers: Array<{ label: string; count: number }>;
-  deviceSplit: { mobile: number; desktop: number };
+  modeBreakdown?: Array<{ label: string; count: number }>;
+  deviceSplit: { mobile: number; tablet?: number; desktop: number };
   storageMode: 'supabase' | 'memory';
   recentSessions: SessionRow[];
+  recentMatches?: MatchRow[];
 }
 
 const TOKEN_STORAGE_KEY = 'jj_clash_admin_token';
@@ -390,6 +408,7 @@ export function AdminPanel() {
                   <th className="px-4 py-2.5">Location</th>
                   <th className="px-4 py-2.5">Source</th>
                   <th className="px-4 py-2.5">Device</th>
+                  <th className="px-4 py-2.5">Browser / OS</th>
                   <th className="px-4 py-2.5">Mode</th>
                   <th className="px-4 py-2.5">Playtime</th>
                   <th className="px-4 py-2.5">Joined</th>
@@ -421,6 +440,7 @@ export function AdminPanel() {
                       </td>
                       <td className="px-4 py-2.5 text-stone-600">{s.referrer}</td>
                       <td className="px-4 py-2.5 capitalize text-stone-600">{s.device}</td>
+                      <td className="px-4 py-2.5 text-stone-600">{s.browser_os || 'Unknown'}</td>
                       <td className="px-4 py-2.5">
                         <span className="font-semibold text-slate-700">
                           {s.mode === 'private'
@@ -438,8 +458,74 @@ export function AdminPanel() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-stone-400">
+                    <td colSpan={10} className="px-4 py-8 text-center text-stone-400">
                       No sessions recorded yet. Open the game to start tracking!
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Recent Matches Table */}
+        <section className="rounded-2xl border border-stone-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-stone-200 px-5 py-3.5">
+            <h2 className="text-xs font-black tracking-widest text-stone-500 uppercase">
+              Recent Matches (Today: {stats?.totalMatchesToday ?? 0})
+            </h2>
+            <span className="font-mono text-[11px] font-bold text-stone-500">
+              {stats?.recentMatches?.length ?? 0} rows
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead className="border-b border-stone-200 bg-[#FAF9F6] text-[10px] font-black tracking-wider text-stone-500 uppercase">
+                <tr>
+                  <th className="px-4 py-2.5">Player</th>
+                  <th className="px-4 py-2.5">Mode</th>
+                  <th className="px-4 py-2.5">Room</th>
+                  <th className="px-4 py-2.5">Kills / Deaths</th>
+                  <th className="px-4 py-2.5">Result</th>
+                  <th className="px-4 py-2.5">Duration</th>
+                  <th className="px-4 py-2.5">Ended</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {stats?.recentMatches?.length ? (
+                  stats.recentMatches.map((m) => (
+                    <tr key={m.match_id} className="hover:bg-stone-50/70">
+                      <td className="px-4 py-2.5 font-bold text-slate-900">{m.player_name}</td>
+                      <td className="px-4 py-2.5 font-semibold uppercase text-cyan-700">{m.mode}</td>
+                      <td className="px-4 py-2.5 text-stone-600">
+                        {m.room_type === 'private_code'
+                          ? `Private${m.room_code ? ` #${m.room_code}` : ''}`
+                          : 'Quickmatch'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-stone-700">
+                        {m.kills} / {m.deaths}
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-slate-800">
+                        {m.team_win !== null
+                          ? m.team_win
+                            ? 'Team Win'
+                            : 'Team Loss'
+                          : m.placement
+                            ? `#${m.placement}`
+                            : '-'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-stone-700">
+                        {formatDuration(m.duration_sec)}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-stone-500">
+                        {formatTime(m.ended_at)}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center text-stone-400">
+                      No completed matches recorded yet.
                     </td>
                   </tr>
                 )}

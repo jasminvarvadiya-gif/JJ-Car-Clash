@@ -8,6 +8,8 @@ import {
   computeAdminStats,
   endAnalyticsSession,
   extractClientIp,
+  heartbeatAnalyticsSession,
+  recordAnalyticsMatch,
   startAnalyticsSession,
 } from './analytics.js';
 
@@ -62,23 +64,73 @@ app.post('/api/analytics/join', async (req, res) => {
       session_id?: string;
       player_name?: string;
       device?: string;
+      browser_os?: string;
       referrer?: string;
       mode?: string;
       room_code?: string | null;
       weather?: string | null;
     };
     const ip = extractClientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress);
+    const headerCountry = String(
+      req.headers['cf-ipcountry'] || req.headers['x-vercel-ip-country'] || ''
+    ).trim();
     const rec = await startAnalyticsSession({
       sessionId: body.session_id,
       playerName: body.player_name,
       device: body.device,
+      browserOs: body.browser_os,
       ip,
+      headerCountry,
       referrer: body.referrer || (req.headers.referer as string | undefined),
       mode: body.mode,
       roomCode: body.room_code,
       weather: body.weather,
     });
     res.json({ ok: true, session_id: rec.session_id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String(err) });
+  }
+});
+
+// Analytics: throttled 30s heartbeat
+app.post('/api/analytics/heartbeat', (req, res) => {
+  try {
+    const sessionId = (req.body as { session_id?: string } | undefined)?.session_id;
+    heartbeatAnalyticsSession(sessionId);
+    res.json({ ok: true });
+  } catch {
+    res.status(200).json({ ok: true });
+  }
+});
+
+// Analytics: match lifecycle completion (deathmatch, elimination, f1, 4v4)
+app.post('/api/analytics/match', async (req, res) => {
+  try {
+    const body = (req.body || {}) as {
+      session_id?: string;
+      player_name?: string;
+      mode?: string;
+      room_type?: string;
+      room_code?: string | null;
+      kills?: number;
+      deaths?: number;
+      placement?: number | null;
+      team_win?: boolean | null;
+      duration_sec?: number;
+    };
+    const rec = await recordAnalyticsMatch({
+      sessionId: body.session_id,
+      playerName: body.player_name,
+      mode: body.mode,
+      roomType: body.room_type,
+      roomCode: body.room_code,
+      kills: body.kills,
+      deaths: body.deaths,
+      placement: body.placement,
+      teamWin: body.team_win,
+      durationSec: body.duration_sec,
+    });
+    res.json({ ok: true, match_id: rec.match_id });
   } catch (err) {
     res.status(500).json({ ok: false, error: String(err) });
   }
