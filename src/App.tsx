@@ -22,6 +22,7 @@ import {
   type TopperId,
 } from './game/skins';
 import { MiniMap, type MiniMapState } from './components/MiniMap';
+import { MatchmakingOverlay } from './components/MatchmakingOverlay';
 import { WeaponIcon, getWeaponDisplayName } from './components/WeaponIcon';
 import {
   BlastIcon,
@@ -189,7 +190,7 @@ export function App() {
   const controllerRef = useRef<ArenaSceneController | null>(null);
   const profileRef = useRef<PlayerProfile>(loadPlayerProfile());
 
-  const [screen, setScreen] = useState<'menu' | 'playing'>('menu');
+  const [screen, setScreen] = useState<'menu' | 'matchmaking' | 'playing'>('menu');
   const [isLoading, setIsLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(12);
   const [loadStatus, setLoadStatus] = useState('Preparing arena...');
@@ -539,6 +540,11 @@ export function App() {
     setReviveUsed(false);
     setCoinsDoubled(false);
     setShowCustomizePreview(false);
+    setScreen('matchmaking');
+  };
+
+  const handleMatchmakingComplete = useCallback(() => {
+    const safeName = profileRef.current.name.trim() || 'You';
     setScreen('playing');
     controllerRef.current?.startMatch();
     void trackAnalyticsJoin({
@@ -546,7 +552,11 @@ export function App() {
       mode: 'quick',
       weather: activeWeather,
     });
-  };
+  }, [activeWeather]);
+
+  const handleMatchmakingCancel = useCallback(() => {
+    setScreen('menu');
+  }, []);
 
   const handleOpenFriends = () => {
     setShowFriendsModal(true);
@@ -856,6 +866,17 @@ export function App() {
             <CoinIcon className="h-4 w-4" />
           </div>
         </div>
+      )}
+
+      {/* ===================== PRE-MATCH MATCHMAKING OVERLAY ===================== */}
+      {screen === 'matchmaking' && (
+        <MatchmakingOverlay
+          playerName={profile.name}
+          playerColor={getSkinById(profile.selectedSkinId).cssBody}
+          matchRules={matchRules}
+          onComplete={handleMatchmakingComplete}
+          onCancel={handleMatchmakingCancel}
+        />
       )}
 
       {/* ===================== CLEAN NORMAL MAIN MENU ===================== */}

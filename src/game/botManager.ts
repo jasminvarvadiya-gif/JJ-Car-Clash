@@ -45,13 +45,13 @@ export interface BotManagerHooks {
 
 const BOT_NAMES = [
   'Rohan_OP',
-  'TurboBot',
+  'AaravX',
   'DriftKing',
-  'ApexAI',
-  'NitroPup',
-  'Zoomer',
+  'Karan99',
+  'NitroVibe',
+  'ZoyaRace',
   'BoostRex',
-  'PixelKart',
+  'PixelRider',
 ];
 
 const BOT_COLORS = [
