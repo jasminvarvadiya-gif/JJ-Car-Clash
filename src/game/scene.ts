@@ -1419,6 +1419,7 @@ export function createArenaScene(
           collisionThudTimer = 0.25;
           audio.playCollisionThud(0.75);
           effects.triggerShake(0.24);
+          effects.spawnDriftSparks(kart.x, kart.groundY + 0.55, kart.z, kart.heading, true);
         }
 
         // Speed Boost Pad trigger (controlled ~1.28x burst for 1.8s + whoosh SFX + cyan trail!)
