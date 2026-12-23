@@ -147,15 +147,36 @@ function getWeaponBadgeStyle(type: WeaponState['type']): {
   }
 }
 
-function tryLockLandscape(): void {
+async function tryLockLandscape(): Promise<void> {
   if (typeof window === 'undefined') return;
+  const isTouch =
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia?.('(pointer: coarse)').matches;
+  if (!isTouch) return;
+
+  try {
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (!document.fullscreenElement) {
+      if (docEl.requestFullscreen) {
+        await docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        await Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => {});
+      }
+    }
+  } catch {
+    // Fullscreen not supported (e.g., iOS Safari)
+  }
+
   try {
     const orient = screen.orientation as unknown as {
       lock?: (orientation: string) => Promise<void>;
     };
     if (orient?.lock) {
-      void orient.lock('landscape').catch(() => {
-        // Browsers like iOS Safari or non-fullscreen tabs ignore orientation lock safely
+      await orient.lock('landscape').catch(() => {
+        // Browsers like iOS Safari ignore orientation lock safely
       });
     }
   } catch {
