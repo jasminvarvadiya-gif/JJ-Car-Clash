@@ -1,88 +1,94 @@
 const DAILY_STORAGE_KEY = 'jj_kart_daily_reward_v1';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const DAILY_REWARD_AMOUNTS = [50, 75, 100, 150, 200, 300, 500] as const;
 
 interface StoredDailyState {
-  lastClaimDate: string | null; // YYYY-MM-DD local
+  lastClaimAt: number | null; // epoch ms
   streakDay: number; // 0..7
 }
 
 export interface DailyRewardStatus {
   canClaim: boolean;
-  currentDay: number; // 1..7 (day to claim now, or last claimed today)
+  currentDay: number; // 1..7
   claimedToday: boolean;
   rewardCoins: number;
-}
-
-function getLocalDateKey(date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getYesterdayKey(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return getLocalDateKey(d);
+  nextClaimInMs: number;
 }
 
 function readStored(): StoredDailyState {
   if (typeof window === 'undefined') {
-    return { lastClaimDate: null, streakDay: 0 };
+    return { lastClaimAt: null, streakDay: 0 };
   }
   try {
     const raw = window.localStorage.getItem(DAILY_STORAGE_KEY);
-    if (!raw) return { lastClaimDate: null, streakDay: 0 };
+    if (!raw) return { lastClaimAt: null, streakDay: 0 };
     const parsed = JSON.parse(raw) as Partial<StoredDailyState>;
     return {
-      lastClaimDate: typeof parsed.lastClaimDate === 'string' ? parsed.lastClaimDate : null,
-      streakDay: typeof parsed.streakDay === 'number' ? Math.max(0, Math.min(7, parsed.streakDay)) : 0,
+      lastClaimAt: typeof parsed.lastClaimAt === 'number' ? parsed.lastClaimAt : null,
+      streakDay:
+        typeof parsed.streakDay === 'number'
+          ? Math.max(0, Math.min(7, parsed.streakDay))
+          : 0,
     };
   } catch {
-    return { lastClaimDate: null, streakDay: 0 };
+    return { lastClaimAt: null, streakDay: 0 };
   }
 }
 
-export function getDailyRewardStatus(): DailyRewardStatus {
-  const stored = readStored();
-  const today = getLocalDateKey();
-  const yesterday = getYesterdayKey();
+export function formatRemainingCooldown(ms: number): string {
+  const totalMin = Math.max(1, Math.ceil(ms / 60000));
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return `${hrs}h ${mins}m`;
+}
 
-  if (stored.lastClaimDate === today) {
-    const day = Math.max(1, Math.min(7, stored.streakDay || 1));
+export function getDailyRewardStatus(now = Date.now()): DailyRewardStatus {
+  const stored = readStored();
+
+  if (stored.lastClaimAt !== null) {
+    const elapsed = now - stored.lastClaimAt;
+    if (elapsed < DAY_MS) {
+      const day = Math.max(1, Math.min(7, stored.streakDay || 1));
+      return {
+        canClaim: false,
+        currentDay: day,
+        claimedToday: true,
+        rewardCoins: DAILY_REWARD_AMOUNTS[day - 1],
+        nextClaimInMs: DAY_MS - elapsed,
+      };
+    }
+
+    const nextDay = elapsed <= DAY_MS * 2 ? (stored.streakDay % 7) + 1 : 1;
     return {
-      canClaim: false,
-      currentDay: day,
-      claimedToday: true,
-      rewardCoins: DAILY_REWARD_AMOUNTS[day - 1],
+      canClaim: true,
+      currentDay: nextDay,
+      claimedToday: false,
+      rewardCoins: DAILY_REWARD_AMOUNTS[nextDay - 1],
+      nextClaimInMs: 0,
     };
   }
 
-  const nextDay =
-    stored.lastClaimDate === yesterday
-      ? (stored.streakDay % 7) + 1
-      : 1;
-
   return {
     canClaim: true,
-    currentDay: nextDay,
+    currentDay: 1,
     claimedToday: false,
-    rewardCoins: DAILY_REWARD_AMOUNTS[nextDay - 1],
+    rewardCoins: DAILY_REWARD_AMOUNTS[0],
+    nextClaimInMs: 0,
   };
 }
 
 export function claimDailyReward(): DailyRewardStatus {
-  const status = getDailyRewardStatus();
+  const now = Date.now();
+  const status = getDailyRewardStatus(now);
   if (!status.canClaim) return status;
 
-  const today = getLocalDateKey();
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(
         DAILY_STORAGE_KEY,
         JSON.stringify({
-          lastClaimDate: today,
+          lastClaimAt: now,
           streakDay: status.currentDay,
         })
       );
@@ -96,5 +102,6 @@ export function claimDailyReward(): DailyRewardStatus {
     currentDay: status.currentDay,
     claimedToday: true,
     rewardCoins: status.rewardCoins,
+    nextClaimInMs: DAY_MS,
   };
 }

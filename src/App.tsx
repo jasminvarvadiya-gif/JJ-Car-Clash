@@ -214,6 +214,7 @@ export function App() {
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showDailyModal, setShowDailyModal] = useState(false);
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus>(() => getDailyRewardStatus());
+  const dailyAutoOpenedRef = useRef(false);
   const [inviteJoinCode, setInviteJoinCode] = useState('');
   const [inviteToast, setInviteToast] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState<string | null>(null);
@@ -550,6 +551,17 @@ export function App() {
       controller.dispose();
     };
   }, [updateProfile]);
+
+  // Auto-open Daily Reward popup once every 24h when the lobby finishes loading
+  useEffect(() => {
+    if (isLoading || dailyAutoOpenedRef.current) return;
+    dailyAutoOpenedRef.current = true;
+    const fresh = getDailyRewardStatus();
+    setDailyStatus(fresh);
+    if (fresh.canClaim && screen === 'menu' && !showFriendsModal) {
+      setShowDailyModal(true);
+    }
+  }, [isLoading, screen, showFriendsModal]);
 
   // Keep touch auto-gas synced when playing on touch devices
   useEffect(() => {

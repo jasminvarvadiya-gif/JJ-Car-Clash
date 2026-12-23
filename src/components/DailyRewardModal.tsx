@@ -1,5 +1,6 @@
 import {
   DAILY_REWARD_AMOUNTS,
+  formatRemainingCooldown,
   type DailyRewardStatus,
 } from '../game/dailyRewards';
 import { CoinIcon } from './Icons';
@@ -82,7 +83,7 @@ export function DailyRewardModal({ status, onClaim, onClose }: DailyRewardModalP
         >
           {status.canClaim
             ? `Claim Day ${status.currentDay} (+${status.rewardCoins} Coins)`
-            : 'Claimed Today — Come Back Tomorrow'}
+            : `Next Reward in ${formatRemainingCooldown(status.nextClaimInMs)}`}
         </button>
       </div>
     </div>
