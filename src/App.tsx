@@ -663,6 +663,7 @@ export function App() {
       setActiveTouches((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
     };
     return {
+      draggable: false,
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
         try {

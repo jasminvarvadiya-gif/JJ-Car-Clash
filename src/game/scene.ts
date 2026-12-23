@@ -172,7 +172,10 @@ export interface ArenaSceneController {
   dispose: () => void;
 }
 
-const NO_OBSTACLES: ArenaObstacle[] = [];
+const GATE_OBSTACLES: ArenaObstacle[] = [
+  { id: 'arch-pillar-left', x: -7.4, z: 0, halfW: 1.65, halfD: 1.75, height: 14.5 },
+  { id: 'arch-pillar-right', x: 7.4, z: 0, halfW: 1.65, halfD: 1.75, height: 14.5 },
+];
 
 export function createArenaScene(
   container: HTMLElement,
@@ -1300,7 +1303,7 @@ export function createArenaScene(
           : botManager.computeBotInput(
               kart.id,
               kart,
-              NO_OBSTACLES,
+              GATE_OBSTACLES,
               allKarts,
               boxes,
               dt,
@@ -1309,7 +1312,7 @@ export function createArenaScene(
         updateKartPhysics(
           kart,
           input,
-          NO_OBSTACLES,
+          GATE_OBSTACLES,
           dt,
           getTerrainHeight,
           overdriveSpeedMult
@@ -1485,7 +1488,7 @@ export function createArenaScene(
       resolveKartCollisions(allKarts);
 
       // STRICT DAMAGE RULE: HP only decreases here from weapon attacks
-      const projectileHits = weapons.update(dt, allKarts, NO_OBSTACLES, (bounce) => {
+      const projectileHits = weapons.update(dt, allKarts, GATE_OBSTACLES, (bounce) => {
         const dist = Math.hypot(bounce.x - playerKart.x, bounce.z - playerKart.z);
         if (dist < 48 && !inMenu) {
           audio.playDiscBounce(Math.max(0.18, 1 - dist / 48));
