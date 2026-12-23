@@ -178,6 +178,7 @@ export interface ArenaSceneController {
   applyRemoteKartState: (state: RoomKartSyncPayload) => void;
   setPlayerAppearance: (name: string, skin: KartSkin, topper: TopperId) => void;
   setMenuPreviewVisible: (visible: boolean) => void;
+  setLobbyFillCount: (count: number) => void;
   setTouchInput: (input: Partial<TouchInputState>) => void;
   toggleMute: () => boolean;
   getMiniMapState: () => MiniMapState;
@@ -975,14 +976,21 @@ export function createArenaScene(
     sdk.gameplayStart();
   };
 
+  let lobbyFillCount = 1;
+
   const returnToMenu = () => {
     inMenu = true;
+    lobbyFillCount = 1;
     matchEnded = false;
     playerKart.rig.root.visible = true;
     audio.updateEngine(0, false);
     audio.setRainAmbience(0);
     audio.stopMusic();
     sdk.gameplayStop();
+  };
+
+  const setLobbyFillCount = (count: number) => {
+    lobbyFillCount = Math.max(1, count);
   };
 
   const setMenuPreviewVisible = (visible: boolean) => {
@@ -1754,11 +1762,21 @@ export function createArenaScene(
     // Update particles & camera shake
     const { shakeX, shakeY } = effects.update(dt);
 
-    // Camera & 3D Starting Grid Lobby in Main Menu
+    // Camera & 3D Starting Grid Lobby in Main Menu / Matchmaking
     if (inMenu) {
       const lobbyKarts: KartEntity[] = [];
+      let botShown = 0;
+      const maxBotsToShow = Math.max(0, lobbyFillCount - 1);
       for (const k of karts.values()) {
-        const shouldShow = gameMode === 'private' ? !k.isBot : k.isPlayer;
+        let shouldShow = false;
+        if (gameMode === 'private') {
+          shouldShow = !k.isBot;
+        } else if (k.isPlayer) {
+          shouldShow = true;
+        } else if (k.isBot && botShown < maxBotsToShow) {
+          shouldShow = true;
+          botShown++;
+        }
         k.rig.root.visible = shouldShow;
         if (shouldShow) lobbyKarts.push(k);
       }
@@ -1989,6 +2007,7 @@ export function createArenaScene(
     applyRemoteKartState,
     setPlayerAppearance,
     setMenuPreviewVisible,
+    setLobbyFillCount,
     setTouchInput,
     toggleMute,
     getMiniMapState,

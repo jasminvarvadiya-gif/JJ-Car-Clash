@@ -567,6 +567,7 @@ export function App() {
   }, [activeWeather]);
 
   const handleMatchmakingCancel = useCallback(() => {
+    controllerRef.current?.setLobbyFillCount(1);
     setScreen('menu');
   }, []);
 
@@ -743,7 +744,7 @@ export function App() {
       )}
 
       {/* Floating 3D-to-2D Lobby Overhead Tags: NAME + READY */}
-      {screen === 'menu' && overheadTags.length > 0 && (
+      {(screen === 'menu' || screen === 'matchmaking') && overheadTags.length > 0 && (
         <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
           {overheadTags.map((tag) => (
             <div
@@ -955,6 +956,7 @@ export function App() {
           playerName={profile.name}
           playerColor={getSkinById(profile.selectedSkinId).cssBody}
           matchRules={matchRules}
+          onFillProgress={(count) => controllerRef.current?.setLobbyFillCount(count)}
           onComplete={handleMatchmakingComplete}
           onCancel={handleMatchmakingCancel}
         />
