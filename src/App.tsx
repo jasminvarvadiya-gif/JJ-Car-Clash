@@ -1038,46 +1038,51 @@ export function App() {
             </div>
           </div>
 
-          {/* Bottom Dock: Bottom-Left Customizer + Bottom-Right Mode/Friends/PLAY */}
+          {/* Bottom Dock: Bottom-Left Customizer + Center Status + Bottom-Right Mode/Friends/PLAY */}
           <div className="flex flex-wrap items-end justify-between gap-2.5 sm:gap-4">
-            {/* Bottom-Left: Compact Icon Tabs + Paint Swatches / Toppers */}
-            <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-white/35 bg-slate-900/80 p-2 text-white shadow-2xl backdrop-blur-md sm:p-2.5">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setLobbyTab('paint')}
-                  className={
-                    lobbyTab === 'paint'
-                      ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase sm:text-[10px]'
-                      : 'cursor-pointer rounded-lg bg-white/5 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[10px]'
-                  }
-                >
-                  Paint
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLobbyTab('topper')}
-                  className={
-                    lobbyTab === 'topper'
-                      ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase sm:text-[10px]'
-                      : 'cursor-pointer rounded-lg bg-white/5 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[10px]'
-                  }
-                >
-                  Custom
-                </button>
-                <button
-                  type="button"
-                  disabled={adBusy}
-                  onClick={handleRewardFreeCoins}
-                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-amber-200 uppercase hover:brightness-110 disabled:opacity-50 sm:text-[10px]"
-                >
-                  <FilmIcon className="h-3 w-3" />
-                  <span>{adBusy ? 'Ad...' : '+100'}</span>
-                </button>
+            {/* Bottom-Left: Studio Garage Card (Paint / Topper / Free Coins) */}
+            <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/25 bg-slate-950/75 p-2.5 text-white shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl sm:p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setLobbyTab('paint')}
+                    className={
+                      lobbyTab === 'paint'
+                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow sm:text-[10px]'
+                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[10px]'
+                    }
+                  >
+                    Paint
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLobbyTab('topper')}
+                    className={
+                      lobbyTab === 'topper'
+                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow sm:text-[10px]'
+                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[10px]'
+                    }
+                  >
+                    Custom
+                  </button>
+                  <button
+                    type="button"
+                    disabled={adBusy}
+                    onClick={handleRewardFreeCoins}
+                    className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-110 disabled:opacity-50 sm:text-[10px]"
+                  >
+                    <FilmIcon className="h-3 w-3" />
+                    <span>{adBusy ? 'Ad...' : '+100'}</span>
+                  </button>
+                </div>
+                <span className="hidden text-[10px] font-bold text-cyan-200/80 sm:inline">
+                  {getSkinById(profile.selectedSkinId).name}
+                </span>
               </div>
 
               {lobbyTab === 'paint' ? (
-                <div className="grid grid-cols-6 gap-1.5">
+                <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
                   {KART_SKINS.map((skin) => {
                     const selected = profile.selectedSkinId === skin.id;
                     return (
@@ -1089,8 +1094,8 @@ export function App() {
                         aria-label={`Select ${skin.name}`}
                         className={
                           selected
-                            ? 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 transition scale-105 sm:h-7 sm:w-7'
-                            : 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border border-white/35 opacity-85 transition hover:opacity-100 sm:h-7 sm:w-7'
+                            ? 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.65)] transition scale-105 sm:h-7 sm:w-7'
+                            : 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border border-white/30 opacity-85 transition hover:opacity-100 hover:scale-105 sm:h-7 sm:w-7'
                         }
                         style={{ backgroundColor: skin.cssBody }}
                       >
@@ -1113,8 +1118,8 @@ export function App() {
                         onClick={() => handleSelectTopper(topper.id)}
                         className={
                           active
-                            ? 'flex cursor-pointer items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[9px] font-bold text-cyan-100'
-                            : 'flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[9px] font-bold text-white/75 hover:bg-white/15'
+                            ? 'flex cursor-pointer items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[9px] font-bold text-cyan-100 shadow'
+                            : 'flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[9px] font-bold text-white/75 transition hover:bg-white/15'
                         }
                       >
                         <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
@@ -1126,17 +1131,23 @@ export function App() {
               )}
             </div>
 
+            {/* Subtle Center Season / Arena Status Pill (desktop only) */}
+            <div className="hidden items-center gap-2 rounded-full border border-white/20 bg-slate-950/65 px-3.5 py-1.5 text-[10px] font-bold tracking-widest text-sky-100/90 uppercase shadow-lg backdrop-blur-md lg:flex">
+              <WeatherIcon type={activeWeather} className="h-3.5 w-3.5 text-cyan-300" />
+              <span>{matchRules === 'team4v4' ? '4v4 Squad Arena' : 'Winter Arena'}</span>
+            </div>
+
             {/* Bottom-Right: Mode Selector + Friends Room Code + Bold PLAY CTA */}
             <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5">
-              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/35 bg-slate-900/80 p-2 shadow-2xl backdrop-blur-md">
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/25 bg-slate-950/75 p-2.5 shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
                 <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
                   <button
                     type="button"
                     onClick={() => handleChangeMatchRules('deathmatch')}
                     className={
                       matchRules === 'deathmatch'
-                        ? 'cursor-pointer rounded-lg bg-cyan-400/90 px-2 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[8px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_12px_rgba(34,211,238,0.5)] sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[9px]'
                     }
                   >
                     Deathmatch
@@ -1146,8 +1157,8 @@ export function App() {
                     onClick={() => handleChangeMatchRules('elimination')}
                     className={
                       matchRules === 'elimination'
-                        ? 'cursor-pointer rounded-lg bg-rose-500/90 px-2 py-1 text-[8px] font-black tracking-wider text-white uppercase sm:text-[9px]'
-                        : 'cursor-pointer rounded-lg bg-white/5 px-2 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase hover:bg-white/15 sm:text-[9px]'
+                        ? 'cursor-pointer rounded-lg bg-rose-500 px-2.5 py-1 text-[8px] font-black tracking-wider text-white uppercase shadow-[0_0_12px_rgba(244,63,94,0.55)] sm:text-[9px]'
+                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[8px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[9px]'
                     }
                   >
                     Elimination
