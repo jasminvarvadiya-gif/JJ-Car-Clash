@@ -7,6 +7,7 @@ interface PrivateRoomModalProps {
   players: RoomPlayer[];
   matchRules: MatchRules;
   maxPlayers?: number;
+  errorMessage?: string | null;
   onChangeMatchRules: (rules: MatchRules) => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
@@ -21,6 +22,7 @@ export function PrivateRoomModal({
   players,
   matchRules,
   maxPlayers = 6,
+  errorMessage,
   onChangeMatchRules,
   onCreateRoom,
   onJoinRoom,
@@ -106,6 +108,11 @@ export function PrivateRoomModal({
                 Join
               </button>
             </form>
+            {errorMessage && (
+              <div className="rounded-xl border border-rose-400/60 bg-rose-500/20 px-3 py-2 text-center text-xs font-bold text-rose-200">
+                {errorMessage}
+              </div>
+            )}
           </div>
         ) : (
           /* Active 8-Slot Private Room Lobby */

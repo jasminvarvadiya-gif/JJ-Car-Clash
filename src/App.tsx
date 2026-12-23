@@ -205,6 +205,7 @@ export function App() {
   const [activeWeather, setActiveWeather] = useState<WeatherType>('WINTER');
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
   const [roomIsHost, setRoomIsHost] = useState(false);
   const [roomPlayers, setRoomPlayers] = useState<RoomPlayer[]>([]);
   const roomManagerRef = useRef<PrivateRoomManager | null>(null);
@@ -451,6 +452,9 @@ export function App() {
       onRemoteState: (state) => {
         controllerRef.current?.applyRemoteKartState(state);
       },
+      onError: (msg) => {
+        setRoomError(msg);
+      },
     });
     roomManagerRef.current = roomManager;
 
@@ -556,6 +560,7 @@ export function App() {
   };
 
   const handleCreateRoom = () => {
+    setRoomError(null);
     const safeName = profile.name.trim() || 'You';
     const skin = getSkinById(profile.selectedSkinId);
     setGameMode('private');
@@ -572,6 +577,7 @@ export function App() {
   };
 
   const handleJoinRoom = (code: string) => {
+    setRoomError(null);
     const safeName = profile.name.trim() || 'You';
     const skin = getSkinById(profile.selectedSkinId);
     setGameMode('private');
@@ -592,6 +598,7 @@ export function App() {
   };
 
   const handleLeaveRoom = () => {
+    setRoomError(null);
     roomManagerRef.current?.leaveRoom();
     setRoomCode(null);
     setRoomIsHost(false);
@@ -1530,6 +1537,7 @@ export function App() {
           isHost={roomIsHost}
           players={roomPlayers}
           matchRules={matchRules}
+          errorMessage={roomError}
           onChangeMatchRules={handleChangeMatchRules}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}

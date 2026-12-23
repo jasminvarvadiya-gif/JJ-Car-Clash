@@ -10,7 +10,7 @@
     "start": "vite preview"
   },
   "dependencies": {
-    "colyseus.js": "^0.16.22",
+    "colyseus.js": "^0.15.28",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.174.0"
