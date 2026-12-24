@@ -1070,14 +1070,14 @@ export function App() {
           }}
         >
           {/* Top Slim HUD Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-[var(--ui-gap)]">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-[var(--ui-gap)]">
               <img
                 src="/logo.jpg"
                 alt="Kart Legends"
-                className="h-9 w-9 rounded-xl border border-white/30 bg-white object-cover shadow-md sm:h-11 sm:w-11"
+                className="h-[clamp(2rem,4.5vmin,2.75rem)] w-[clamp(2rem,4.5vmin,2.75rem)] rounded-xl border border-white/30 bg-white object-cover shadow-md"
               />
-              <span className="bg-gradient-to-r from-amber-300 via-white to-cyan-300 bg-clip-text text-sm font-black tracking-tight text-transparent drop-shadow sm:text-lg">
+              <span className="bg-gradient-to-r from-amber-300 via-white to-cyan-300 bg-clip-text text-[clamp(0.85rem,1.8vw,1.15rem)] font-black tracking-tight text-transparent drop-shadow">
                 KART LEGENDS
               </span>
 
@@ -1087,10 +1087,10 @@ export function App() {
                 onChange={(e) => handleNameChange(e.target.value)}
                 maxLength={16}
                 placeholder="Your name..."
-                className="w-24 rounded-full border border-white/30 bg-slate-900/80 px-2.5 py-1 text-[11px] font-bold text-white outline-none backdrop-blur-md placeholder:text-white/40 focus:border-cyan-400 sm:w-32 sm:text-xs"
+                className="touch-target-min w-[clamp(5.5rem,13vw,8.5rem)] rounded-full border border-white/30 bg-slate-900/80 px-[clamp(0.55rem,1.2vw,0.85rem)] py-1 text-[var(--fs-xs)] font-bold text-white outline-none backdrop-blur-md placeholder:text-white/40 focus:border-cyan-400"
               />
 
-              <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[9px] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md sm:px-2.5 sm:py-1 sm:text-[10px]">
+              <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-[clamp(0.45rem,1vw,0.7rem)] py-0.5 text-[var(--fs-2xs)] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md">
                 <span
                   className={
                     connectionStatus === 'online'
@@ -1109,8 +1109,8 @@ export function App() {
                 </span>
               </span>
 
-              <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md sm:px-2.5 sm:py-1 sm:text-xs">
-                <CoinIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-[clamp(0.45rem,1vw,0.7rem)] py-0.5 text-[var(--fs-xs)] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md">
+                <CoinIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)]" />
                 <span className="font-mono">{profile.coins}</span>
               </div>
 
@@ -1118,17 +1118,17 @@ export function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md transition hover:bg-slate-800 sm:h-7 sm:w-7"
+                className="touch-target-min flex h-[clamp(1.65rem,3.5vmin,2rem)] w-[clamp(1.65rem,3.5vmin,2rem)] cursor-pointer items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md transition hover:bg-slate-800"
               >
                 {muted ? (
-                  <VolumeOffIcon className="h-3 w-3 text-rose-300 sm:h-3.5 sm:w-3.5" />
+                  <VolumeOffIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)] text-rose-300" />
                 ) : (
-                  <VolumeOnIcon className="h-3 w-3 text-emerald-300 sm:h-3.5 sm:w-3.5" />
+                  <VolumeOnIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)] text-emerald-300" />
                 )}
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-2.5 py-1 text-[9px] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md sm:px-3.5 sm:text-[10px]">
+            <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-[clamp(0.6rem,1.4vw,0.9rem)] py-1 text-[var(--fs-2xs)] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
               <span>
                 {gameMode === 'private' && roomCode
@@ -1138,19 +1138,19 @@ export function App() {
             </div>
           </div>
 
-          {/* Bottom Dock: Bottom-Left Customizer + Center Status + Bottom-Right Mode/Friends/PLAY */}
-          <div className="flex flex-wrap items-end justify-between gap-2.5 sm:gap-4">
-            {/* Bottom-Left: Studio Garage Card (Paint / Topper / Free Coins) */}
-            <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/25 bg-slate-950/75 p-2.5 text-white shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl sm:p-3">
-              <div className="flex items-center justify-between gap-3">
+          {/* Bottom Dock: Bottom-Left Customizer + Bottom-Center Mode/Friends + Bottom-Right PLAY */}
+          <div className="flex flex-wrap items-end justify-between gap-[var(--ui-gap)]">
+            {/* Bottom-Left: Studio Garage Card (Paint / Topper / Free Coins / Daily) */}
+            <div className="pointer-events-auto flex flex-col gap-2 rounded-[var(--ui-radius)] border border-white/25 bg-slate-950/75 p-[var(--ui-pad)] text-white shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setLobbyTab('paint')}
                     className={
                       lobbyTab === 'paint'
-                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow sm:text-[10px]'
-                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[10px]'
+                        ? 'touch-target-min cursor-pointer rounded-lg bg-cyan-400 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow'
+                        : 'touch-target-min cursor-pointer rounded-lg bg-white/8 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                     }
                   >
                     Paint
@@ -1160,8 +1160,8 @@ export function App() {
                     onClick={() => setLobbyTab('topper')}
                     className={
                       lobbyTab === 'topper'
-                        ? 'cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow sm:text-[10px]'
-                        : 'cursor-pointer rounded-lg bg-white/8 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:text-[10px]'
+                        ? 'touch-target-min cursor-pointer rounded-lg bg-cyan-400 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow'
+                        : 'touch-target-min cursor-pointer rounded-lg bg-white/8 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                     }
                   >
                     Custom
@@ -1170,7 +1170,7 @@ export function App() {
                     type="button"
                     disabled={adBusy}
                     onClick={handleRewardFreeCoins}
-                    className="flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-110 disabled:opacity-50 sm:text-[10px]"
+                    className="touch-target-min flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-[clamp(0.45rem,1vw,0.65rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-110 disabled:opacity-50"
                   >
                     <FilmIcon className="h-3 w-3" />
                     <span>{adBusy ? 'Ad...' : '+100'}</span>
@@ -1178,7 +1178,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setShowDailyModal(true)}
-                    className="relative flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-500/25 px-2 py-1 text-[9px] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-110 sm:text-[10px]"
+                    className="touch-target-min relative flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-500/25 px-[clamp(0.45rem,1vw,0.65rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-110"
                   >
                     <span>Daily</span>
                     {dailyStatus.canClaim && (
@@ -1186,13 +1186,13 @@ export function App() {
                     )}
                   </button>
                 </div>
-                <span className="hidden text-[10px] font-bold text-cyan-200/80 sm:inline">
+                <span className="hidden text-[var(--fs-2xs)] font-bold text-cyan-200/80 sm:inline">
                   {getSkinById(profile.selectedSkinId).name}
                 </span>
               </div>
 
               {lobbyTab === 'paint' ? (
-                <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+                <div className="grid grid-cols-6 gap-[clamp(0.3rem,0.8vw,0.5rem)]">
                   {KART_SKINS.map((skin) => {
                     const selected = profile.selectedSkinId === skin.id;
                     return (
@@ -1204,8 +1204,8 @@ export function App() {
                         aria-label={`Select ${skin.name}`}
                         className={
                           selected
-                            ? 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.65)] transition scale-105 sm:h-7 sm:w-7'
-                            : 'relative h-6 w-6 cursor-pointer overflow-hidden rounded-lg border border-white/30 opacity-85 transition hover:opacity-100 hover:scale-105 sm:h-7 sm:w-7'
+                            ? 'relative h-[clamp(1.5rem,3.4vmin,1.85rem)] w-[clamp(1.5rem,3.4vmin,1.85rem)] cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.65)] transition scale-105'
+                            : 'relative h-[clamp(1.5rem,3.4vmin,1.85rem)] w-[clamp(1.5rem,3.4vmin,1.85rem)] cursor-pointer overflow-hidden rounded-lg border border-white/30 opacity-85 transition hover:opacity-100 hover:scale-105'
                         }
                         style={{ backgroundColor: skin.cssBody }}
                       >
@@ -1228,8 +1228,8 @@ export function App() {
                         onClick={() => handleSelectTopper(topper.id)}
                         className={
                           active
-                            ? 'flex cursor-pointer items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[9px] font-bold text-cyan-100 shadow'
-                            : 'flex cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[9px] font-bold text-white/75 transition hover:bg-white/15'
+                            ? 'touch-target-min flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[var(--fs-2xs)] font-bold text-cyan-100 shadow'
+                            : 'touch-target-min flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[var(--fs-2xs)] font-bold text-white/75 transition hover:bg-white/15'
                         }
                       >
                         <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
@@ -1242,15 +1242,15 @@ export function App() {
             </div>
 
             {/* Bottom-Center: Wide Mode Selector + Friends Room Code Card */}
-            <div className="pointer-events-auto order-last flex w-full max-w-md flex-1 flex-col gap-2 rounded-2xl border border-white/30 bg-slate-950/80 p-2.5 shadow-[0_12px_36px_rgba(2,6,23,0.7)] backdrop-blur-xl sm:order-none sm:min-w-[350px] sm:p-3 lg:max-w-lg">
+            <div className="pointer-events-auto order-last flex w-[clamp(16rem,36vw,32rem)] max-w-full flex-1 flex-col gap-1.5 rounded-[var(--ui-radius)] border border-white/30 bg-slate-950/80 p-[var(--ui-pad)] shadow-[0_12px_36px_rgba(2,6,23,0.7)] backdrop-blur-xl sm:order-none">
               <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleChangeMatchRules('deathmatch')}
                   className={
                     matchRules === 'deathmatch'
-                      ? 'cursor-pointer rounded-xl bg-cyan-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.55)] transition sm:py-2 sm:text-[10px]'
-                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                      ? 'touch-target-min cursor-pointer rounded-xl bg-cyan-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.55)] transition'
+                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                   }
                 >
                   Deathmatch
@@ -1260,8 +1260,8 @@ export function App() {
                   onClick={() => handleChangeMatchRules('elimination')}
                   className={
                     matchRules === 'elimination'
-                      ? 'cursor-pointer rounded-xl bg-rose-500 px-2 py-1.5 text-[9px] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.55)] transition sm:py-2 sm:text-[10px]'
-                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                      ? 'touch-target-min cursor-pointer rounded-xl bg-rose-500 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.55)] transition'
+                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                   }
                 >
                   Elimination
@@ -1271,8 +1271,8 @@ export function App() {
                   onClick={() => handleChangeMatchRules('grandprix')}
                   className={
                     matchRules === 'grandprix'
-                      ? 'cursor-pointer rounded-xl bg-amber-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.55)] transition sm:py-2 sm:text-[10px]'
-                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                      ? 'touch-target-min cursor-pointer rounded-xl bg-amber-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.55)] transition'
+                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                   }
                 >
                   Grand Prix
@@ -1282,8 +1282,8 @@ export function App() {
                   onClick={() => handleChangeMatchRules('team4v4')}
                   className={
                     matchRules === 'team4v4'
-                      ? 'cursor-pointer rounded-xl bg-sky-400 px-2 py-1.5 text-[9px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.55)] transition sm:py-2 sm:text-[10px]'
-                      : 'cursor-pointer rounded-xl bg-white/8 px-2 py-1.5 text-[9px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15 sm:py-2 sm:text-[10px]'
+                      ? 'touch-target-min cursor-pointer rounded-xl bg-sky-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.55)] transition'
+                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
                   }
                 >
                   4v4 Team
@@ -1293,7 +1293,7 @@ export function App() {
               <button
                 type="button"
                 onClick={handleOpenFriends}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-cyan-300/60 bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-cyan-500/25 py-1.5 text-[10px] font-black tracking-widest text-cyan-100 uppercase shadow transition hover:border-cyan-300 hover:bg-cyan-500/35 sm:py-2 sm:text-[11px]"
+                className="touch-target-min flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-cyan-300/60 bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-cyan-500/25 py-1.5 text-[var(--fs-xs)] font-black tracking-widest text-cyan-100 uppercase shadow transition hover:border-cyan-300 hover:bg-cyan-500/35"
               >
                 <WifiIcon className="h-3.5 w-3.5 text-cyan-300" />
                 <span>
@@ -1309,12 +1309,12 @@ export function App() {
               <button
                 type="button"
                 onClick={handlePlay}
-                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-7 py-3.5 text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95 sm:px-9 sm:py-4"
+                className="touch-target-min flex cursor-pointer flex-col items-center justify-center rounded-[var(--ui-radius)] border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-[clamp(1.35rem,3vw,2.35rem)] py-[clamp(0.65rem,1.5dvh,1.05rem)] text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95"
               >
-                <span className="text-base font-black tracking-widest uppercase sm:text-lg">
+                <span className="text-[clamp(0.95rem,1.9vw,1.2rem)] font-black tracking-widest uppercase">
                   PLAY
                 </span>
-                <span className="text-[8px] font-extrabold tracking-widest uppercase opacity-75 sm:text-[9px]">
+                <span className="text-[var(--fs-2xs)] font-extrabold tracking-widest uppercase opacity-75">
                   {matchRules === 'team4v4'
                     ? '4v4 Team'
                     : matchRules === 'elimination'
@@ -1678,9 +1678,9 @@ export function App() {
           {/* Mobile Touch Controls (Circular Translucent Glass Multi-Touch Layout) */}
           {isTouchDevice && !matchOver && alive && (
             <>
-              {/* Bottom-Left: Two large circular chevron steering buttons */}
+              {/* Bottom-Left: Two large fluid circular chevron steering buttons */}
               <div
-                className="fixed bottom-3 left-2.5 z-20 flex items-center gap-3 touch-none sm:bottom-4 sm:left-4 sm:gap-3.5"
+                className="fixed bottom-[clamp(0.65rem,2dvh,1.15rem)] left-[clamp(0.65rem,2vw,1.25rem)] z-20 flex items-center gap-[clamp(0.65rem,1.8vw,1rem)] touch-none"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)' }}
               >
                 <button
@@ -1689,11 +1689,11 @@ export function App() {
                   aria-label="Steer Left"
                   className={
                     activeTouches.left
-                      ? 'flex h-16 w-16 scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
-                      : 'flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                      ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md'
+                      : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition'
                   }
                 >
-                  <ChevronLeftIcon className="h-8 w-8 sm:h-9 sm:w-9" />
+                  <ChevronLeftIcon className="h-[clamp(1.75rem,4.5vmin,2.25rem)] w-[clamp(1.75rem,4.5vmin,2.25rem)]" />
                 </button>
                 <button
                   type="button"
@@ -1701,27 +1701,27 @@ export function App() {
                   aria-label="Steer Right"
                   className={
                     activeTouches.right
-                      ? 'flex h-16 w-16 scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
-                      : 'flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition sm:h-[76px] sm:w-[76px] md:h-20 md:w-20'
+                      ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md'
+                      : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition'
                   }
                 >
-                  <ChevronRightIcon className="h-8 w-8 sm:h-9 sm:w-9" />
+                  <ChevronRightIcon className="h-[clamp(1.75rem,4.5vmin,2.25rem)] w-[clamp(1.75rem,4.5vmin,2.25rem)]" />
                 </button>
               </div>
 
               {/* Bottom-Right: GAS + BRAKE + AUTO-GAS above, DRIFT bottom-left, large glowing cyan FIRE */}
               <div
-                className="fixed right-2.5 bottom-3 z-20 flex flex-col items-end gap-2 touch-none sm:right-4 sm:bottom-4 sm:gap-2.5"
+                className="fixed right-[clamp(0.65rem,2vw,1.25rem)] bottom-[clamp(0.65rem,2dvh,1.15rem)] z-20 flex flex-col items-end gap-[clamp(0.45rem,1.4dvh,0.7rem)] touch-none"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
               >
-                <div className="flex items-center gap-2 sm:gap-2.5">
+                <div className="flex items-center gap-[clamp(0.45rem,1.4vw,0.75rem)]">
                   <button
                     type="button"
                     onClick={() => setAutoGas((g) => !g)}
                     className={
                       autoGas
-                        ? 'flex h-8 items-center justify-center rounded-full border border-amber-300/85 bg-amber-400/85 px-3 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow backdrop-blur-md active:scale-95'
-                        : 'flex h-8 items-center justify-center rounded-full border border-white/40 bg-slate-900/75 px-3 text-[10px] font-bold tracking-wider text-white/85 uppercase shadow backdrop-blur-md active:scale-95'
+                        ? 'touch-target-min flex items-center justify-center rounded-full border border-amber-300/85 bg-amber-400/85 px-[clamp(0.65rem,1.6vw,0.95rem)] text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow backdrop-blur-md active:scale-95'
+                        : 'touch-target-min flex items-center justify-center rounded-full border border-white/40 bg-slate-900/75 px-[clamp(0.65rem,1.6vw,0.95rem)] text-[var(--fs-2xs)] font-bold tracking-wider text-white/85 uppercase shadow backdrop-blur-md active:scale-95'
                     }
                   >
                     AUTO-GAS
@@ -1732,8 +1732,8 @@ export function App() {
                     aria-label="Brake or Reverse"
                     className={
                       activeTouches.brake
-                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-rose-200 bg-rose-500/75 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(244,63,94,0.7)] backdrop-blur-md sm:h-15 sm:w-15'
-                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-rose-300/80 bg-rose-500/45 text-[10px] font-black tracking-wider text-rose-100 uppercase shadow-lg backdrop-blur-md sm:h-15 sm:w-15'
+                        ? 'flex h-[var(--touch-btn-sm)] w-[var(--touch-btn-sm)] scale-95 touch-none items-center justify-center rounded-full border-2 border-rose-200 bg-rose-500/75 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(244,63,94,0.7)] backdrop-blur-md'
+                        : 'flex h-[var(--touch-btn-sm)] w-[var(--touch-btn-sm)] touch-none items-center justify-center rounded-full border-2 border-rose-300/80 bg-rose-500/45 text-[var(--fs-2xs)] font-black tracking-wider text-rose-100 uppercase shadow-lg backdrop-blur-md'
                     }
                   >
                     BRAKE
@@ -1743,21 +1743,21 @@ export function App() {
                     {...bindTouch('gas')}
                     className={
                       activeTouches.gas
-                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400/80 text-[11px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_20px_rgba(251,191,36,0.75)] backdrop-blur-md sm:h-16 sm:w-16'
-                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-amber-300/85 bg-amber-500/50 text-[11px] font-black tracking-wider text-amber-100 uppercase shadow-lg backdrop-blur-md sm:h-16 sm:w-16'
+                        ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400/80 text-[var(--fs-xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_20px_rgba(251,191,36,0.75)] backdrop-blur-md'
+                        : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-amber-300/85 bg-amber-500/50 text-[var(--fs-xs)] font-black tracking-wider text-amber-100 uppercase shadow-lg backdrop-blur-md'
                     }
                   >
                     GAS
                   </button>
                 </div>
-                <div className="flex items-end gap-2.5 sm:gap-3">
+                <div className="flex items-end gap-[clamp(0.55rem,1.6vw,0.85rem)]">
                   <button
                     type="button"
                     {...bindTouch('drift')}
                     className={
                       activeTouches.drift
-                        ? 'flex h-14 w-14 scale-95 touch-none items-center justify-center rounded-full border-2 border-sky-200 bg-sky-500/70 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(56,189,248,0.7)] backdrop-blur-md sm:h-16 sm:w-16'
-                        : 'flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-[10px] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md sm:h-16 sm:w-16'
+                        ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-sky-200 bg-sky-500/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(56,189,248,0.7)] backdrop-blur-md'
+                        : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md'
                     }
                   >
                     DRIFT
@@ -1767,16 +1767,16 @@ export function App() {
                     {...bindTouch('fire')}
                     className={
                       activeTouches.fire
-                        ? 'flex h-[74px] w-[74px] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-100 bg-cyan-400/85 text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.9)] backdrop-blur-md sm:h-[84px] sm:w-[84px]'
-                        : 'flex h-[74px] w-[74px] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/95 bg-cyan-500/50 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md sm:h-[84px] sm:w-[84px]'
+                        ? 'flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-100 bg-cyan-400/85 text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.9)] backdrop-blur-md'
+                        : 'flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/95 bg-cyan-500/50 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md'
                     }
                   >
                     {weapon ? (
-                      <WeaponIcon type={weapon.type} className="h-7 w-7 sm:h-8 sm:w-8" />
+                      <WeaponIcon type={weapon.type} className="h-[clamp(1.5rem,4vmin,2rem)] w-[clamp(1.5rem,4vmin,2rem)]" />
                     ) : (
-                      <BlastIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                      <BlastIcon className="h-[clamp(1.5rem,4vmin,2rem)] w-[clamp(1.5rem,4vmin,2rem)]" />
                     )}
-                    <span className="text-[10px] font-black tracking-widest uppercase">
+                    <span className="text-[var(--fs-2xs)] font-black tracking-widest uppercase">
                       FIRE
                     </span>
                   </button>

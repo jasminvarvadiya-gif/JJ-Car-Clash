@@ -84,22 +84,28 @@ export function PrivateRoomModal({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-md flex-col gap-4 rounded-3xl border border-white/50 bg-slate-900/90 p-6 text-white shadow-2xl">
+    <div
+      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-[clamp(0.6rem,2vw,1.25rem)] backdrop-blur-sm"
+      style={{
+        paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+      }}
+    >
+      <div className="flex max-h-[90dvh] w-[min(92vw,28rem)] flex-col gap-[clamp(0.65rem,1.6dvh,1rem)] overflow-y-auto rounded-[var(--ui-radius)] border border-white/50 bg-slate-900/90 p-[clamp(0.85rem,2.4vw,1.5rem)] text-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-black tracking-wide text-cyan-300 uppercase">
+            <h2 className="text-[clamp(0.95rem,2.2vw,1.15rem)] font-black tracking-wide text-cyan-300 uppercase">
               Play With Friends
             </h2>
-            <p className="text-[11px] font-semibold text-white/65">
+            <p className="text-[var(--fs-xs)] font-semibold text-white/65">
               Private Room · Invite Friends
             </p>
           </div>
           <button
             type="button"
             onClick={roomCode ? onLeaveRoom : onClose}
-            className="cursor-pointer rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-white/85 transition hover:bg-white/20"
+            className="touch-target-min cursor-pointer rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[var(--fs-xs)] font-bold text-white/85 transition hover:bg-white/20"
           >
             {roomCode ? 'Leave' : 'Close'}
           </button>
@@ -150,12 +156,12 @@ export function PrivateRoomModal({
           /* Active 8-Slot Private Room Lobby */
           <div className="flex flex-col gap-3">
             {/* Room Code Bar */}
-            <div className="flex items-center justify-between rounded-2xl border border-cyan-300/50 bg-cyan-950/50 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-300/50 bg-cyan-950/50 px-[clamp(0.75rem,2vw,1rem)] py-[clamp(0.5rem,1.4dvh,0.75rem)]">
               <div>
-                <div className="text-[10px] font-bold tracking-widest text-cyan-200 uppercase">
+                <div className="text-[var(--fs-2xs)] font-bold tracking-widest text-cyan-200 uppercase">
                   Room Code
                 </div>
-                <div className="font-mono text-3xl font-black tracking-[0.28em] text-white">
+                <div className="font-mono text-[clamp(1.35rem,3.5vw,1.875rem)] font-black tracking-[0.26em] text-white">
                   {roomCode}
                 </div>
               </div>
@@ -163,7 +169,7 @@ export function PrivateRoomModal({
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-400/20 px-3.5 py-1.5 text-xs font-black text-cyan-100 transition hover:bg-cyan-400/35"
+                  className="touch-target-min cursor-pointer rounded-xl border border-cyan-300/60 bg-cyan-400/20 px-3 py-1.5 text-[var(--fs-xs)] font-black text-cyan-100 transition hover:bg-cyan-400/35"
                 >
                   {copied ? 'Copied!' : 'Copy Code'}
                 </button>
@@ -171,14 +177,14 @@ export function PrivateRoomModal({
                   <button
                     type="button"
                     onClick={handleCopyInviteLink}
-                    className="cursor-pointer rounded-xl border border-white/25 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
+                    className="touch-target-min cursor-pointer rounded-xl border border-white/25 bg-white/10 px-2.5 py-1 text-[var(--fs-2xs)] font-bold text-white transition hover:bg-white/20"
                   >
                     {linkCopied ? 'Link Copied!' : 'Copy Invite Link'}
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleShareInvite()}
-                    className="cursor-pointer rounded-xl border border-emerald-300/50 bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-200 transition hover:bg-emerald-500/35"
+                    className="touch-target-min cursor-pointer rounded-xl border border-emerald-300/50 bg-emerald-500/20 px-2.5 py-1 text-[var(--fs-2xs)] font-bold text-emerald-200 transition hover:bg-emerald-500/35"
                   >
                     Share
                   </button>

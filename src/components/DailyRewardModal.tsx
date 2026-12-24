@@ -13,21 +13,27 @@ interface DailyRewardModalProps {
 
 export function DailyRewardModal({ status, onClaim, onClose }: DailyRewardModalProps) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-4">
-      <div className="flex w-full max-w-md flex-col gap-3.5 rounded-3xl border border-amber-300/50 bg-slate-900/95 p-5 text-white shadow-2xl">
-        <div className="flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-[clamp(0.6rem,2vw,1.25rem)] backdrop-blur-sm"
+      style={{
+        paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+      }}
+    >
+      <div className="flex max-h-[90dvh] w-[min(92vw,28rem)] flex-col gap-[clamp(0.65rem,1.6dvh,0.9rem)] overflow-y-auto rounded-[var(--ui-radius)] border border-amber-300/50 bg-slate-900/95 p-[clamp(0.85rem,2.4vw,1.25rem)] text-white shadow-2xl">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-black tracking-wide text-amber-300 uppercase sm:text-lg">
+            <h2 className="text-[clamp(0.95rem,2.2vw,1.15rem)] font-black tracking-wide text-amber-300 uppercase">
               7-Day Daily Streak
             </h2>
-            <p className="text-[11px] font-medium text-white/65">
+            <p className="text-[var(--fs-xs)] font-medium text-white/65">
               Play every day to unlock bigger coin bonuses!
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-white/80 transition hover:bg-white/20"
+            className="touch-target-min cursor-pointer rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[var(--fs-xs)] font-bold text-white/80 transition hover:bg-white/20"
           >
             Close
           </button>
