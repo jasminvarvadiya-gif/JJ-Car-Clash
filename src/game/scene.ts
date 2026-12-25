@@ -259,9 +259,9 @@ export function createArenaScene(
     antialias: !isMobileDevice,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.5 : 2));
   renderer.setSize(width, height);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isMobileDevice;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -273,10 +273,10 @@ export function createArenaScene(
   hemiLight.position.set(0, 95, 0);
   scene.add(hemiLight);
 
-  const shadowMapSize = isMobileDevice ? 1024 : 2048;
+  const shadowMapSize = isMobileDevice ? 512 : 2048;
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
   sunLight.position.set(66, 98, 52);
-  sunLight.castShadow = true;
+  sunLight.castShadow = !isMobileDevice;
   sunLight.shadow.mapSize.width = shadowMapSize;
   sunLight.shadow.mapSize.height = shadowMapSize;
   sunLight.shadow.camera.near = 20;
@@ -369,8 +369,8 @@ export function createArenaScene(
     }
   };
 
-  // 4 Distinct 3D Maps (Alpine Circuit, Desert Canyon, Neon City, Glacier Peak)
-  let activeMapId: MapId = 'alpine';
+  // 5 Distinct Multi-Level 3D Maps (Ruined Jungle Pit, Alpine Overpass, Canyon Gorge, Neon Skyway, Glacier Shelf)
+  let activeMapId: MapId = 'ruins';
   let activeMapGroup: THREE.Group | null = null;
   let activeMapObstacles: ArenaObstacle[] = [...GATE_OBSTACLES];
 
@@ -383,9 +383,6 @@ export function createArenaScene(
       disposeMapPropsGroup(activeMapGroup);
       activeMapGroup = null;
     }
-    scene.remove(crownMesh);
-    crownGeo.dispose();
-    crownMat.dispose();
 
     activeMapGroup = buildMapPropsGroup(cfg, getTerrainHeight);
     scene.add(activeMapGroup);
@@ -410,7 +407,9 @@ export function createArenaScene(
     audio.setMuted(true);
   }
   const network = createNetworkAdapter({ provider: 'local' });
-  void network.connect({});
+  const deferredNetTimer = window.setTimeout(() => {
+    if (!disposed) void network.connect({});
+  }, 0);
 
   // Seat mystery boxes, health boxes & boost pads cleanly on rolling terrain height
   for (const box of pickups.getBoxes()) {
@@ -939,9 +938,9 @@ export function createArenaScene(
 
   // Register local real player; BotManager automatically backfills AI bots (MAX_PLAYERS = 6)
   botManager.onPlayerJoin(playerId, initialName, initialSkin.bodyColor, true);
-  // Keep Lobby bright & crisp on CLEAR_DAY with Alpine props
+  // Keep Lobby bright & crisp on CLEAR_DAY with Ruined Jungle Pit
   applyWeather('MORNING', true);
-  applyMap('alpine', false);
+  applyMap('ruins', false);
   emitLeaderboard();
   callbacks.onKillFeedChange?.([]);
   callbacks.onMatchOver?.(null);
@@ -1026,7 +1025,6 @@ export function createArenaScene(
     const fire =
       keys.has('KeyF') ||
       keys.has('KeyE') ||
-      keys.has('Space') ||
       mouseFireDown ||
       touchState.fire;
 
@@ -1324,9 +1322,25 @@ export function createArenaScene(
   let telemetryTimer = 0;
   let disposed = false;
 
+  // WebGL context loss / restore recovery for mobile browsers
+  let contextLost = false;
+  const handleContextLost = (e: Event) => {
+    e.preventDefault();
+    contextLost = true;
+    console.warn('[WebGL] Context lost — pausing render loop until restored.');
+  };
+  const handleContextRestored = () => {
+    contextLost = false;
+    lastTime = performance.now();
+    console.info('[WebGL] Context restored — resuming render loop.');
+  };
+  renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+  renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
   const animate = (now: number) => {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
+    if (contextLost) return;
 
     const rawDt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
@@ -1867,6 +1881,11 @@ export function createArenaScene(
           );
           if (didFire) {
             kart.revealTimer = 1.5;
+            // Subtle muzzle flash puff & chassis recoil bounce
+            const muzzleX = kart.x + Math.sin(kart.heading) * 2.1;
+            const muzzleZ = kart.z + Math.cos(kart.heading) * 2.1;
+            effects.spawnFireTrail(muzzleX, kart.groundY + 1.12, muzzleZ);
+            kart.rig.bodyGroup.rotation.x -= firedType === 'mega' ? 0.14 : 0.08;
             if (kart.isPlayer) {
               if (firedType === 'mega') fovKick = Math.max(fovKick, 5.5);
               else if (firedType === 'fire' || firedType === 'thunder') {
@@ -1890,6 +1909,14 @@ export function createArenaScene(
             if (kart.isPlayer) {
               network.sendFireEvent(firedType, kart.x, kart.z, kart.heading);
             }
+          }
+        }
+
+        // Low-HP damage state (<35% HP): trailing engine smoke + intermittent orange sparks
+        if (kart.alive && !inMenu && kart.hp < kart.maxHp * 0.35 && Math.random() < dt * 8) {
+          effects.spawnSmoke(kart.x, kart.groundY + 1.1, kart.z);
+          if (Math.random() < 0.35) {
+            effects.spawnFireTrail(kart.x, kart.groundY + 1.15, kart.z);
           }
         }
 
@@ -2176,7 +2203,7 @@ export function createArenaScene(
           target.boostPadTimer = 0;
           target.isHidden = false;
           target.rig.root.visible = false;
-          effects.spawnExplosion(target.x, target.groundY + 1.25, target.z, 1.5);
+          effects.spawnMegaExplosion(target.x, target.groundY + 1.0, target.z, 7.5);
 
           // Reset player kill streak on death, set 15s Revenge Target, trigger 2s Kill-Cam
           if (target.isPlayer) {
@@ -2377,7 +2404,9 @@ export function createArenaScene(
         safeCamY,
         focusKart.z - fwdZ * chaseDist
       );
-      const camLerp = 1 - Math.exp(-10.5 * rawDt);
+      const camLerp = killCamTimer > 0
+        ? 1 - Math.exp(-16.5 * rawDt) // fast whip-pan onto eliminator
+        : 1 - Math.exp(-10.5 * rawDt);
       camera.position.lerp(desiredCamPos, camLerp);
       camera.position.x += shakeX;
       camera.position.y += shakeY;
@@ -2398,7 +2427,11 @@ export function createArenaScene(
           ? baseFov + 8
           : focusKart.boostTimer > 0
             ? baseFov + 5
-            : baseFov) + fovKick;
+            : baseFov) +
+        (killCamTimer > 0 ? -8 : 0) + // crash-zoom punch during Kill-Cam
+        (focusKart.airborne ? 4 : 0) +
+        (isOverdrive ? 3 : 0) +
+        fovKick;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, rawDt * 8));
         camera.updateProjectionMatrix();
@@ -2506,6 +2539,7 @@ export function createArenaScene(
   const dispose = () => {
     disposed = true;
     cancelAnimationFrame(rafId);
+    window.clearTimeout(deferredNetTimer);
     resizeObserver.disconnect();
     window.removeEventListener('resize', handleResize);
     window.removeEventListener('keydown', handleKeyDown);
@@ -2515,6 +2549,8 @@ export function createArenaScene(
     window.removeEventListener('touchstart', unlockAudioOnce);
     renderer.domElement.removeEventListener('mousedown', handleMouseDown);
     renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
+    renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
     window.removeEventListener('blur', handleBlur);
     renderer.domElement.removeEventListener('pointerdown', handleOrbitDown);
     window.removeEventListener('pointermove', handleOrbitMove);

@@ -211,7 +211,7 @@ export function App() {
   const profileRef = useRef<PlayerProfile>(loadPlayerProfile());
 
   const [screen, setScreen] = useState<'menu' | 'matchmaking' | 'playing'>('menu');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [loadProgress, setLoadProgress] = useState(12);
   const [loadStatus, setLoadStatus] = useState('Preparing arena...');
   const [gameMode, setGameMode] = useState<'solo' | 'private'>('solo');
@@ -224,7 +224,7 @@ export function App() {
   const [outsideZone, setOutsideZone] = useState(false);
   const [activeWeather, setActiveWeather] = useState<WeatherType>('MORNING');
   const [weatherAuto, setWeatherAuto] = useState(true);
-  const [activeMapId, setActiveMapId] = useState<MapId>('alpine');
+  const [activeMapId, setActiveMapId] = useState<MapId>('ruins');
   const [killCamName, setKillCamName] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [unlockedVehicleBanner, setUnlockedVehicleBanner] = useState<VehicleSpec | null>(null);
@@ -330,9 +330,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (screen === 'menu') {
+    if (screen !== 'menu') return;
+    const t = window.setTimeout(() => {
       void refreshMyRankSummary();
-    }
+    }, 350);
+    return () => window.clearTimeout(t);
   }, [screen, refreshMyRankSummary]);
 
   useEffect(() => {
@@ -556,19 +558,20 @@ export function App() {
     setLoadProgress(100);
     setLoadStatus('Ready!');
 
-    // Fade out immediately after the first 3D frame paints (never block on network/SDK!)
+    // Paint Hero/Lobby immediately on first frame; defer SDK/network checks until after paint
     const voiceMgr = new VoiceChatManager((snap) => setVoiceSnapshot(snap));
     voiceChatRef.current = voiceMgr;
 
-    const finishTimer = window.setTimeout(() => {
+    let deferredInitTimer: number | null = null;
+    const firstFrameId = window.requestAnimationFrame(() => {
       setIsLoading(false);
       notifyLoadingStop();
-    }, 180);
-
-    // Initialize CrazyGames SDK v3 & probe Colyseus online server health in background
-    void initCrazyGames();
-    void checkServerHealth(getDefaultServerUrl()).then((ok) => {
-      setConnectionStatus(ok ? 'online' : 'offline');
+      deferredInitTimer = window.setTimeout(() => {
+        void initCrazyGames();
+        void checkServerHealth(getDefaultServerUrl()).then((ok) => {
+          setConnectionStatus(ok ? 'online' : 'offline');
+        });
+      }, 0);
     });
     setAdLifecycleHooks({
       onStart: () => {
@@ -583,6 +586,7 @@ export function App() {
       },
     });
 
+    let lastSyncedWeather: string | null = null;
     const roomManager = new PrivateRoomManager({
       onPlayersChange: (players) => {
         setRoomPlayers(players);
@@ -617,6 +621,27 @@ export function App() {
       },
       onRemoteState: (state) => {
         controllerRef.current?.applyRemoteKartState(state);
+      },
+      onRoomSync: (sync) => {
+        if (sync.mapId && ['ruins', 'alpine', 'canyon', 'neon', 'glacier'].includes(sync.mapId)) {
+          const nextMap = sync.mapId as MapId;
+          if (controllerRef.current?.getMapId() !== nextMap) {
+            controllerRef.current?.setMapId(nextMap);
+            setActiveMapId(nextMap);
+          }
+        }
+        if (
+          sync.weather &&
+          sync.weather !== lastSyncedWeather &&
+          (sync.weather === 'MORNING' ||
+            sync.weather === 'EVENING' ||
+            sync.weather === 'RAIN' ||
+            sync.weather === 'MONSOON')
+        ) {
+          lastSyncedWeather = sync.weather;
+          controllerRef.current?.setWeather(sync.weather);
+          setActiveWeather(sync.weather);
+        }
       },
       onError: (msg) => {
         setRoomCode(null);
@@ -655,7 +680,8 @@ export function App() {
     }
 
     return () => {
-      window.clearTimeout(finishTimer);
+      window.cancelAnimationFrame(firstFrameId);
+      if (deferredInitTimer !== null) window.clearTimeout(deferredInitTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (healToastTimerRef.current) window.clearTimeout(healToastTimerRef.current);
       if (pickupToastTimerRef.current) window.clearTimeout(pickupToastTimerRef.current);
@@ -673,15 +699,20 @@ export function App() {
     };
   }, [updateProfile]);
 
-  // Auto-open Daily Reward popup once every 24h when the lobby finishes loading
+  // Auto-open Daily Reward popup once every 24h shortly after first hero frame paints
   useEffect(() => {
     if (isLoading || dailyAutoOpenedRef.current) return;
-    dailyAutoOpenedRef.current = true;
-    const fresh = getDailyRewardStatus();
-    setDailyStatus(fresh);
-    if (fresh.canClaim && screen === 'menu' && !showFriendsModal) {
-      setShowDailyModal(true);
-    }
+    if (screen !== 'menu' || showFriendsModal) return;
+    const t = window.setTimeout(() => {
+      if (dailyAutoOpenedRef.current) return;
+      dailyAutoOpenedRef.current = true;
+      const fresh = getDailyRewardStatus();
+      setDailyStatus(fresh);
+      if (fresh.canClaim) {
+        setShowDailyModal(true);
+      }
+    }, 700);
+    return () => window.clearTimeout(t);
   }, [isLoading, screen, showFriendsModal]);
 
   // Keep touch auto-gas synced when playing on touch devices
@@ -1141,6 +1172,9 @@ export function App() {
         ref={containerRef}
         className={screen === 'playing' ? 'h-full w-full cursor-crosshair' : 'h-full w-full'}
       />
+
+      {/* Subtle Wasteland Sand & Dust edge framing (weather-tuned split-tone, zero JS cost) */}
+      <div className="sand-edge-vignette" data-weather={activeWeather} aria-hidden="true" />
 
       {/* Radial white/orange impact flash on heavy hits & explosions */}
       {impactFlash > 0 && (
@@ -1791,6 +1825,17 @@ export function App() {
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
       {screen === 'playing' && (
         <>
+          {/* Subtle edge speed-lines vignette during Boost / Boost Pad */}
+          {isBoosting && !matchOver && (
+            <div
+              className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-200"
+              style={{
+                background:
+                  'radial-gradient(circle at center, transparent 58%, rgba(56, 189, 248, 0.22) 86%, rgba(250, 204, 21, 0.18) 100%)',
+              }}
+            />
+          )}
+
           {/* Minimal 2-second Kill-Cam Banner */}
           {killCamName && !matchOver && (
             <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full border border-rose-400/75 bg-slate-950/90 px-4 py-1 text-xs font-black tracking-widest text-rose-200 uppercase shadow-2xl backdrop-blur-md">

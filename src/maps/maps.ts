@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { ArenaObstacle } from '../game/kart';
 import type { WeatherType } from '../game/weather';
 
-export type MapId = 'alpine' | 'canyon' | 'neon' | 'glacier';
+export type MapId = 'ruins' | 'alpine' | 'canyon' | 'neon' | 'glacier';
 
 export interface MapPropDef {
-  kind: 'pine' | 'mesa' | 'divider' | 'ice_pillar';
+  kind: 'pine' | 'mesa' | 'divider' | 'ice_pillar' | 'ruin_wall' | 'jungle_vine';
   x: number;
   z: number;
   scaleX?: number;
@@ -53,9 +53,68 @@ export interface MapConfig {
   boxCoords: Array<[number, number]>;
 }
 
-export const MAP_ORDER: MapId[] = ['alpine', 'canyon', 'neon', 'glacier'];
+export const MAP_ORDER: MapId[] = ['ruins', 'alpine', 'canyon', 'neon', 'glacier'];
 
 export const MAPS: Record<MapId, MapConfig> = {
+  ruins: {
+    id: 'ruins',
+    name: 'Ruined Jungle Pit',
+    shortLabel: 'Ruins',
+    weather: 'EVENING',
+    surfaceGrip: 0.94,
+    accentColor: '#d9b37a',
+    obstacles: [
+      { id: 'ruin-p1', x: -20, z: -20, halfW: 2.8, halfD: 2.8, height: 8 },
+      { id: 'ruin-p2', x: 20, z: -20, halfW: 2.8, halfD: 2.8, height: 8 },
+      { id: 'ruin-p3', x: -20, z: 20, halfW: 2.8, halfD: 2.8, height: 8 },
+      { id: 'ruin-p4', x: 20, z: 20, halfW: 2.8, halfD: 2.8, height: 8 },
+    ],
+    decks: [
+      {
+        id: 'ruin-overpass-n',
+        x: 0,
+        z: -16,
+        halfW: 11,
+        halfD: 4.2,
+        height: 4.6,
+        thickness: 0.7,
+        color: 0x57534e,
+        railColor: 0xd9b37a,
+        railAxis: 'x',
+      },
+      {
+        id: 'ruin-overpass-s',
+        x: 0,
+        z: 16,
+        halfW: 11,
+        halfD: 4.2,
+        height: 4.6,
+        thickness: 0.7,
+        color: 0x57534e,
+        railColor: 0xd9b37a,
+        railAxis: 'x',
+      },
+    ],
+    ramps: [
+      { id: 'ruin-r-nw', x: -17, z: -16, halfW: 6, halfD: 4.2, dir: 'x+', yLow: 0, yHigh: 4.6, color: 0x78716c },
+      { id: 'ruin-r-ne', x: 17, z: -16, halfW: 6, halfD: 4.2, dir: 'x-', yLow: 0, yHigh: 4.6, color: 0x78716c },
+      { id: 'ruin-r-sw', x: -17, z: 16, halfW: 6, halfD: 4.2, dir: 'x+', yLow: 0, yHigh: 4.6, color: 0x78716c },
+      { id: 'ruin-r-se', x: 17, z: 16, halfW: 6, halfD: 4.2, dir: 'x-', yLow: 0, yHigh: 4.6, color: 0x78716c },
+    ],
+    props: [
+      { kind: 'ruin_wall', x: -20, z: -20, scaleY: 1.15 },
+      { kind: 'ruin_wall', x: 20, z: -20, scaleY: 1.0 },
+      { kind: 'ruin_wall', x: -20, z: 20, scaleY: 1.25 },
+      { kind: 'ruin_wall', x: 20, z: 20, scaleY: 0.95 },
+      { kind: 'jungle_vine', x: -22, z: -22, scaleY: 1.1 },
+      { kind: 'jungle_vine', x: 22, z: -22, scaleY: 1.2 },
+      { kind: 'jungle_vine', x: -22, z: 22, scaleY: 1.0 },
+      { kind: 'jungle_vine', x: 22, z: 22, scaleY: 1.15 },
+    ],
+    boxCoords: [
+      [0, 0], [0, -16], [0, 16], [-28, 0], [28, 0],
+    ],
+  },
   alpine: {
     id: 'alpine',
     name: 'Alpine Overpass',
@@ -219,10 +278,10 @@ export const MAPS: Record<MapId, MapConfig> = {
 };
 
 export function getMapById(id: string | undefined): MapConfig {
-  if (id === 'canyon' || id === 'neon' || id === 'glacier' || id === 'alpine') {
+  if (id === 'ruins' || id === 'canyon' || id === 'neon' || id === 'glacier' || id === 'alpine') {
     return MAPS[id];
   }
-  return MAPS.alpine;
+  return MAPS.ruins;
 }
 
 export function getNextMapId(current: MapId): MapId {
@@ -436,6 +495,23 @@ export function buildMapPropsGroup(
       pillar.scale.set(0.95, 2.2 * (prop.scaleY ?? 1), 0.95);
       pillar.position.set(prop.x, gy + 3.2 * (prop.scaleY ?? 1), prop.z);
       group.add(pillar);
+    } else if (prop.kind === 'ruin_wall') {
+      const ruinMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9, metalness: 0.08 });
+      const sandCapMat = new THREE.MeshStandardMaterial({ color: 0xc2a06b, roughness: 0.95 });
+      const wall = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 7.2 * (prop.scaleY ?? 1), 4.8), ruinMat);
+      base.position.y = 3.6 * (prop.scaleY ?? 1);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.55, 5.1), sandCapMat);
+      cap.position.y = 7.2 * (prop.scaleY ?? 1);
+      wall.add(base, cap);
+      wall.position.set(prop.x, gy, prop.z);
+      group.add(wall);
+    } else if (prop.kind === 'jungle_vine') {
+      const vineMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 });
+      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), vineMat);
+      canopy.scale.set(1.2, 0.9 * (prop.scaleY ?? 1), 1.2);
+      canopy.position.set(prop.x, gy + 6.8 * (prop.scaleY ?? 1), prop.z);
+      group.add(canopy);
     }
   }
 

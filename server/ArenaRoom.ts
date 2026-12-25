@@ -132,7 +132,7 @@ export class ArenaRoom extends Room<GameState> {
       this.maxClients = 8;
     }
     this.state.timer = MATCH_DURATION_SECONDS;
-    const mapPool = ['alpine', 'canyon', 'neon', 'glacier'];
+    const mapPool = ['ruins', 'alpine', 'canyon', 'neon', 'glacier'];
     const rawMap = options.mapId;
     this.state.mapId = rawMap && mapPool.includes(rawMap)
       ? rawMap
@@ -178,7 +178,7 @@ export class ArenaRoom extends Room<GameState> {
     this.onMessage('SET_MAP', (client, payload: { mapId?: string }) => {
       if (!this.state.isPrivate || this.state.phase !== 'LOBBY') return;
       if (client.sessionId !== this.hostSessionId) return;
-      const valid = new Set(['alpine', 'canyon', 'neon', 'glacier']);
+      const valid = new Set(['ruins', 'alpine', 'canyon', 'neon', 'glacier']);
       if (payload?.mapId && valid.has(payload.mapId)) {
         this.state.mapId = payload.mapId;
         this.setMetadata({ ...this.metadata, mapId: payload.mapId });

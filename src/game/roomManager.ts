@@ -49,12 +49,42 @@ type RoomMessage =
   | { type: 'start'; matchRules: MatchRules; fillBots?: boolean }
   | { type: 'state'; state: RoomKartSyncPayload };
 
+export interface RoomSyncSnapshot {
+  mapId?: string;
+  weather?: string;
+  timer?: number;
+  overdrive?: boolean;
+  phase?: string;
+}
+
 export interface RoomManagerCallbacks {
   onPlayersChange?: (players: RoomPlayer[]) => void;
   onRulesChange?: (rules: MatchRules) => void;
   onMatchStart?: (rules: MatchRules, fillBots: boolean) => void;
   onRemoteState?: (state: RoomKartSyncPayload) => void;
+  onRoomSync?: (sync: RoomSyncSnapshot) => void;
   onError?: (message: string) => void;
+}
+
+const ROOM_FETCH_TIMEOUT_MS = 4500;
+const ROOM_JOIN_TIMEOUT_MS = 6000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 export function generateRoomCode(): string {
@@ -78,6 +108,7 @@ export class PrivateRoomManager {
   private callbacks: RoomManagerCallbacks;
   private heartbeatTimer: number | null = null;
   private lastStateSentAt = 0;
+  private joinInFlightCode: string | null = null;
 
   constructor(callbacks: RoomManagerCallbacks = {}) {
     this.callbacks = callbacks;
@@ -139,6 +170,10 @@ export class PrivateRoomManager {
     name: string,
     color: number
   ): Promise<void> {
+    // Single-flight guard prevents duplicate Colyseus joins on rapid taps / StrictMode remounts
+    if (this.joinInFlightCode === code) return;
+    this.joinInFlightCode = code;
+
     const wsUrl = getDefaultServerUrl();
     const httpBase = wsUrl
       .replace(/^wss:\/\//i, 'https://')
@@ -149,15 +184,26 @@ export class PrivateRoomManager {
       const client = new Client(wsUrl);
       let room: Room;
       if (asHost) {
-        room = await client.create('arena', {
-          isPrivate: true,
-          roomCode: code,
-          name,
-          color,
-          mode: toServerMode(this.matchRules),
-        });
+        room = await withTimeout(
+          client.create('arena', {
+            isPrivate: true,
+            roomCode: code,
+            name,
+            color,
+            mode: toServerMode(this.matchRules),
+          }),
+          ROOM_JOIN_TIMEOUT_MS,
+          'Private room create'
+        );
       } else {
-        const res = await fetch(`${httpBase}/room/${code}`);
+        const abort = new AbortController();
+        const abortTimer = window.setTimeout(() => abort.abort(), ROOM_FETCH_TIMEOUT_MS);
+        let res: Response;
+        try {
+          res = await fetch(`${httpBase}/room/${code}`, { signal: abort.signal });
+        } finally {
+          window.clearTimeout(abortTimer);
+        }
         if (!res.ok) {
           this.leaveRoom();
           this.callbacks.onError?.('Invalid room code — room not found.');
@@ -169,7 +215,11 @@ export class PrivateRoomManager {
           this.callbacks.onError?.('Invalid room code — room not found.');
           return;
         }
-        room = await client.joinById(data.roomId, { name, color });
+        room = await withTimeout(
+          client.joinById(data.roomId, { name, color }),
+          ROOM_JOIN_TIMEOUT_MS,
+          'Private room join'
+        );
       }
 
       // If user already left while connecting, close cleanly
@@ -270,8 +320,13 @@ export class PrivateRoomManager {
 
       room.onStateChange((state: {
         mode?: string;
+        phase?: string;
+        timer?: number;
+        overdrive?: boolean;
+        mapId?: string;
+        weather?: string;
         players?: {
-          forEach: (
+          forEach?: (
             cb: (
               p: {
                 id?: string;
@@ -293,16 +348,26 @@ export class PrivateRoomManager {
           ) => void;
         };
       }) => {
-        if (!state?.players) return;
+        if (!state) return;
         const nextRules: MatchRules = fromServerMode(state.mode);
         if (nextRules !== this.matchRules) {
           this.matchRules = nextRules;
           this.callbacks.onRulesChange?.(nextRules);
         }
 
+        // Defensively sync room map/weather/timer/overdrive for late-joining mobile clients
+        this.callbacks.onRoomSync?.({
+          mapId: typeof state.mapId === 'string' ? state.mapId : undefined,
+          weather: typeof state.weather === 'string' ? state.weather : undefined,
+          timer: typeof state.timer === 'number' ? state.timer : undefined,
+          overdrive: typeof state.overdrive === 'boolean' ? state.overdrive : undefined,
+          phase: typeof state.phase === 'string' ? state.phase : undefined,
+        });
+
+        if (!state.players || typeof state.players.forEach !== 'function') return;
         const nextPlayers = new Map<string, RoomPlayer>();
         state.players.forEach((p, key) => {
-          if (p.isBot) return;
+          if (!p || p.isBot) return;
           const id = p.id || key;
           const isLocal = id === room.sessionId;
           if (isLocal) {
@@ -348,7 +413,12 @@ export class PrivateRoomManager {
           return;
         }
       }
-      // Server unreachable: stay on BroadcastChannel local fallback silently
+      // Server unreachable / waking up: stay on BroadcastChannel local fallback cleanly
+      console.warn('[RoomManager] Colyseus unavailable or timed out; using local fallback.', err);
+    } finally {
+      if (this.joinInFlightCode === code) {
+        this.joinInFlightCode = null;
+      }
     }
   }
 

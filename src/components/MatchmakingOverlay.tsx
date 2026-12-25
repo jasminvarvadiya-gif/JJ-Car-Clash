@@ -147,60 +147,71 @@ export function MatchmakingOverlay({
       }
     }, 1000);
 
-    // Connect to Colyseus Quick Match room for real human matchmaking + 8s server timer
-    const client = new Client(getDefaultServerUrl());
-    void client
-      .joinOrCreate('arena', {
+    // Single-flight deferred join prevents StrictMode double-mounts from creating duplicate sockets
+    let joinTimeoutId: number | null = null;
+    const connectTimer = window.setTimeout(() => {
+      if (cancelled || matchStartedRef.current) return;
+      const client = new Client(getDefaultServerUrl());
+      const joinPromise = client.joinOrCreate('arena', {
         isPrivate: false,
         name: playerName.trim() || 'You',
         mode: toServerMode(matchRules),
-      })
-      .then((room) => {
-        if (cancelled) {
-          void room.leave();
-          return;
-        }
-        roomRef.current = room;
-
-        room.onMessage(
-          'roster',
-          (payload: { players?: Array<{ id: string; name: string; color: number }> }) => {
-            if (cancelled || !Array.isArray(payload?.players)) return;
-            const list: MatchmakingSlot[] = payload.players.map((p) => ({
-              id: p.id,
-              name: p.name || 'Racer',
-              color: `#${(p.color ?? 0x06b6d4).toString(16).padStart(6, '0')}`,
-              isLocal: p.id === room.sessionId,
-            }));
-            setServerHumans(list);
-            const humanCount = Math.max(1, list.length);
-            setFilledCount((prev) => Math.max(prev, Math.min(slotTotal, humanCount)));
-            onFillRef.current?.(Math.min(slotTotal, humanCount));
-          }
-        );
-
-        room.onMessage(
-          'matchmaking_status',
-          (payload: { secondsLeft?: number; realPlayers?: number }) => {
-            if (cancelled || matchStartedRef.current) return;
-            if (typeof payload?.secondsLeft === 'number') {
-              localSecs = payload.secondsLeft;
-              setSecondsLeft(payload.secondsLeft);
-            }
-          }
-        );
-
-        room.onMessage('match_started', () => {
-          window.clearInterval(localInterval);
-          triggerCountdown();
-        });
-      })
-      .catch(() => {
-        // Server offline — local 8s fallback timer handles bot backfill seamlessly
       });
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        joinTimeoutId = window.setTimeout(() => reject(new Error('Matchmaking join timeout')), 5500);
+      });
+      void Promise.race([joinPromise, timeoutPromise])
+        .then((room) => {
+          if (joinTimeoutId !== null) window.clearTimeout(joinTimeoutId);
+          if (cancelled) {
+            void room.leave();
+            return;
+          }
+          roomRef.current = room;
+
+          room.onMessage(
+            'roster',
+            (payload: { players?: Array<{ id: string; name: string; color: number }> }) => {
+              if (cancelled || !Array.isArray(payload?.players)) return;
+              const list: MatchmakingSlot[] = payload.players.map((p) => ({
+                id: p.id,
+                name: p.name || 'Racer',
+                color: `#${(p.color ?? 0x06b6d4).toString(16).padStart(6, '0')}`,
+                isLocal: p.id === room.sessionId,
+              }));
+              setServerHumans(list);
+              const humanCount = Math.max(1, list.length);
+              setFilledCount((prev) => Math.max(prev, Math.min(slotTotal, humanCount)));
+              onFillRef.current?.(Math.min(slotTotal, humanCount));
+            }
+          );
+
+          room.onMessage(
+            'matchmaking_status',
+            (payload: { secondsLeft?: number; realPlayers?: number }) => {
+              if (cancelled || matchStartedRef.current) return;
+              if (typeof payload?.secondsLeft === 'number') {
+                localSecs = payload.secondsLeft;
+                setSecondsLeft(payload.secondsLeft);
+              }
+            }
+          );
+
+          room.onMessage('match_started', () => {
+            window.clearInterval(localInterval);
+            triggerCountdown();
+          });
+        })
+        .catch(() => {
+          // Server waking up / offline — local 8s fallback timer handles bot backfill seamlessly
+          if (joinTimeoutId !== null) window.clearTimeout(joinTimeoutId);
+        });
+    }, 0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(connectTimer);
+      if (joinTimeoutId !== null) window.clearTimeout(joinTimeoutId);
       window.clearInterval(localInterval);
       for (const t of timers) window.clearTimeout(t);
     };

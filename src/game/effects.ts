@@ -844,6 +844,25 @@ export class EffectsManager {
   public spawnMegaExplosion(x: number, y: number, z: number, radius = 9.5): void {
     this.spawnExplosion(x, y, z, 1.55);
     this.spawnShockwaveRing(x, y - 0.5, z, 0xfacc15, radius * 1.15);
+    // Horizontal anamorphic lens-streak flash (mobile-safe, zero post-processing)
+    const streakGeo = new THREE.PlaneGeometry(radius * 2.4, 0.65);
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const streak = new THREE.Mesh(streakGeo, streakMat);
+    streak.position.set(x, y + 1.2, z);
+    streak.rotation.x = 0;
+    this.scene.add(streak);
+    this.shockwaves.push({
+      mesh: streak,
+      age: 0,
+      maxAge: 0.24,
+      maxScale: 1.55,
+    });
     this.triggerShake(0.65);
   }
 
