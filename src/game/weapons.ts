@@ -157,10 +157,10 @@ export function findHomingTarget(
 
     const d = Math.sqrt(dSq);
     const cosAngle = (dx * fwdX + dz * fwdZ) / d;
-    // Forward cone (~±63 degrees)
-    if (cosAngle < 0.45) continue;
+    // Generous wide forward cone (~±87 degrees) for effortless 1-tap mobile combat
+    if (cosAngle < 0.05) continue;
 
-    const score = d * (1.25 - cosAngle * 0.5);
+    const score = d * (1.2 - cosAngle * 0.45);
     if (score < bestScore) {
       bestScore = score;
       best = other;
@@ -231,13 +231,13 @@ export class WeaponManager {
     });
     this.megaTipMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    // Single reusable lightweight 3D lock-on bracket ring
-    const lockGeo = new THREE.RingGeometry(1.9, 2.25, 24);
+    // Single reusable lightweight 3D lock-on diamond bracket
+    const lockGeo = new THREE.RingGeometry(1.9, 2.35, 4);
     lockGeo.rotateX(-Math.PI / 2);
     const lockMat = new THREE.MeshBasicMaterial({
       color: 0xf43f5e,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -481,7 +481,7 @@ export class WeaponManager {
           let diff = desired - cur;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = (p.type === 'mega' ? 2.0 : p.type === 'missile' ? 2.4 : 2.6) * dt;
+          const maxTurn = (p.type === 'mega' ? 3.2 : p.type === 'missile' ? 3.8 : 4.2) * dt;
           const nextAngle = cur + Math.max(-maxTurn, Math.min(maxTurn, diff));
           p.vx = Math.sin(nextAngle) * speed;
           p.vz = Math.cos(nextAngle) * speed;

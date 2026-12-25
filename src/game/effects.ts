@@ -804,6 +804,23 @@ export class EffectsManager {
 
   public spawnThunderWave(x: number, y: number, z: number, radius = 14.5): void {
     this.spawnEmpWave(x, y, z, radius);
+    // Crisp vertical sky-to-kart lightning pillar burst (uses shockwave pool cleanup)
+    const boltGeo = new THREE.CylinderGeometry(0.18, 0.48, 22, 6);
+    const boltMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const bolt = new THREE.Mesh(boltGeo, boltMat);
+    bolt.position.set(x, y + 11, z);
+    this.scene.add(bolt);
+    this.shockwaves.push({
+      mesh: bolt,
+      age: 0,
+      maxAge: 0.22,
+      maxScale: 1.4,
+    });
     const colors = [0x38bdf8, 0xfef08a, 0xe0f2fe];
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2;

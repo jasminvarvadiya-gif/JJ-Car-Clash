@@ -571,6 +571,7 @@ export function createArenaScene(
   let crownX = 0;
   let crownY = 5.6;
   let crownZ = 0;
+  let ramCooldownTimer = 0;
   let playerLoadout = {
     speedMult: 1,
     boostDurationMult: 1,
@@ -1971,7 +1972,44 @@ export function createArenaScene(
       }
 
       // Kart-vs-kart elastic bump collisions (0 damage!)
+      // Resolve kart-to-kart collisions + Close-Range Spiked-Plow Ram Slam
       resolveKartCollisions(allKarts);
+      ramCooldownTimer = Math.max(0, ramCooldownTimer - dt);
+      if (!inMenu && ramCooldownTimer <= 0) {
+        for (let i = 0; i < allKarts.length; i++) {
+          const a = allKarts[i];
+          if (!a.alive) continue;
+          for (let j = i + 1; j < allKarts.length; j++) {
+            const b = allKarts[j];
+            if (!b.alive) continue;
+            if (matchRules === 'team4v4' && a.team && b.team && a.team === b.team) continue;
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 3.55 && (Math.abs(a.speed) > 9.5 || Math.abs(b.speed) > 9.5)) {
+              ramCooldownTimer = 0.65;
+              const attacker = Math.abs(a.speed) >= Math.abs(b.speed) ? a : b;
+              const victim = attacker === a ? b : a;
+              const midX = (a.x + b.x) * 0.5;
+              const midY = (a.groundY + b.groundY) * 0.5 + 0.9;
+              const midZ = (a.z + b.z) * 0.5;
+              effects.spawnDriftSparks(midX, midY, midZ, attacker.heading, true);
+              if (victim.invulnTimer <= 0) {
+                victim.hp = Math.max(0, victim.hp - 16);
+                victim.hitFlashTimer = 0.14;
+                emitDamageNumber(victim.x, victim.groundY + 3.2, victim.z, '-16 RAM', true);
+                if (attacker.isPlayer || victim.isPlayer) {
+                  audio.playCollisionThud(0.95);
+                  effects.triggerShake(0.45);
+                  navigator.vibrate?.(25);
+                }
+              }
+              break;
+            }
+          }
+          if (ramCooldownTimer > 0) break;
+        }
+      }
 
       // STRICT DAMAGE RULE: HP only decreases here from weapon attacks
       const projectileHits = weapons.update(dt, allKarts, activeMapObstacles, (bounce) => {
