@@ -20,7 +20,7 @@ export function DailyRewardModal({ status, onClaim, onClose }: DailyRewardModalP
         paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="flex max-h-[90dvh] w-[min(92vw,28rem)] flex-col gap-[clamp(0.65rem,1.6dvh,0.9rem)] overflow-y-auto rounded-[var(--ui-radius)] border border-amber-300/50 bg-slate-900/95 p-[clamp(0.85rem,2.4vw,1.25rem)] text-white shadow-2xl">
+      <div className="flex max-h-[82dvh] w-[min(94vw,28rem)] max-w-[94vw] flex-col gap-[clamp(0.55rem,1.4dvh,0.85rem)] overflow-y-auto overscroll-contain touch-pan-y rounded-[var(--ui-radius)] border border-amber-300/50 bg-slate-900/95 p-[clamp(0.75rem,2.2vw,1.25rem)] text-white shadow-2xl">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-[clamp(0.95rem,2.2vw,1.15rem)] font-black tracking-wide text-amber-300 uppercase">

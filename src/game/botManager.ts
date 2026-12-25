@@ -362,51 +362,20 @@ export class BotManager {
         Math.atan2(nearestEnemy.x - kart.x, nearestEnemy.z - kart.z) - kart.heading
       );
 
-      if (kart.weapon.type === 'rocket') {
-        if (nearestEnemyDist < 28 && Math.abs(angleToEnemy) < 0.2 && bot.aiFireDelay <= 0) {
+      if (kart.weapon.type === 'missile' || kart.weapon.type === 'mega') {
+        if (nearestEnemyDist < 34 && Math.abs(angleToEnemy) < 0.22 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = (1.4 + Math.random() * 0.9) * fireDelayMult;
+          bot.aiFireDelay = (1.5 + Math.random() * 0.9) * fireDelayMult;
         }
-      } else if (kart.weapon.type === 'mg') {
-        if (nearestEnemyDist < 24 && Math.abs(angleToEnemy) < 0.22 && bot.aiFireDelay <= 0) {
+      } else if (kart.weapon.type === 'fire' || kart.weapon.type === 'water' || kart.weapon.type === 'ice') {
+        if (nearestEnemyDist < 30 && Math.abs(angleToEnemy) < 0.24 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = (0.24 + Math.random() * 0.2) * fireDelayMult;
+          bot.aiFireDelay = (1.35 + Math.random() * 0.7) * fireDelayMult;
         }
-      } else if (kart.weapon.type === 'mine') {
-        // Drop mine when enemy is close behind or in high-traffic zone
-        const isBehind = Math.abs(angleToEnemy) > 1.85 && nearestEnemyDist < 16;
-        if ((isBehind || (nearestEnemyDist < 12 && Math.random() < dt * 0.3)) && bot.aiFireDelay <= 0) {
+      } else if (kart.weapon.type === 'thunder') {
+        if (nearestEnemyDist < 11.5 && bot.aiFireDelay <= 0) {
           wantFire = true;
-          bot.aiFireDelay = 1.6 * fireDelayMult;
-        }
-      } else if (kart.weapon.type === 'shield') {
-        // Activate shield when low HP or an enemy is nearby
-        if ((kart.hp < 65 || nearestEnemyDist < 22) && bot.aiFireDelay <= 0) {
-          wantFire = true;
-          bot.aiFireDelay = 1.2 * fireDelayMult;
-        }
-      } else if (kart.weapon.type === 'emp') {
-        // Trigger EMP shockwave only when an enemy is very close
-        if (nearestEnemyDist < 10.5 && bot.aiFireDelay <= 0) {
-          wantFire = true;
-          bot.aiFireDelay = 1.2 * fireDelayMult;
-        }
-      } else if (kart.weapon.type === 'homing') {
-        // Fire homing missile at visible enemy within moderate range
-        if (!nearestEnemy.isHidden && nearestEnemyDist < 42 && bot.aiFireDelay <= 0) {
-          wantFire = true;
-          bot.aiFireDelay = (1.5 + Math.random() * 0.7) * fireDelayMult;
-        }
-      } else if (kart.weapon.type === 'disc') {
-        if (nearestEnemyDist < 34 && Math.abs(angleToEnemy) < 0.26 && bot.aiFireDelay <= 0) {
-          wantFire = true;
-          bot.aiFireDelay = (1.4 + Math.random() * 0.6) * fireDelayMult;
-        }
-      } else if (kart.weapon.type === 'spread') {
-        // Fire shotgun burst in close-range fights
-        if (nearestEnemyDist < 18 && Math.abs(angleToEnemy) < 0.3 && bot.aiFireDelay <= 0) {
-          wantFire = true;
-          bot.aiFireDelay = (1.2 + Math.random() * 0.5) * fireDelayMult;
+          bot.aiFireDelay = 1.4 * fireDelayMult;
         }
       }
     } else {

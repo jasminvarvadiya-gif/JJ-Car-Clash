@@ -12,7 +12,7 @@ interface PrivateRoomModalProps {
   onChangeMatchRules: (rules: MatchRules) => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
-  onStartMatch: () => void;
+  onStartMatch: (fillBots: boolean) => void;
   onLeaveRoom: () => void;
   onClose: () => void;
 }
@@ -35,9 +35,10 @@ export function PrivateRoomModal({
   const [joinInput, setJoinInput] = useState(initialJoinCode);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [fillBots, setFillBots] = useState(matchRules === 'team4v4');
 
   const slotLimit = matchRules === 'team4v4' ? 4 : maxPlayers;
-  const canStart = isHost && (matchRules === 'team4v4' ? players.length >= 1 : players.length >= 2);
+  const canStart = isHost && (fillBots || players.length >= 2);
   const emptyCount = Math.max(0, slotLimit - players.length);
 
   const handleCopy = () => {
@@ -85,13 +86,15 @@ export function PrivateRoomModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-[clamp(0.6rem,2vw,1.25rem)] backdrop-blur-sm"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-[clamp(0.5rem,2vw,1.25rem)] backdrop-blur-sm"
       style={{
-        paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
       }}
     >
-      <div className="flex max-h-[90dvh] w-[min(92vw,28rem)] flex-col gap-[clamp(0.65rem,1.6dvh,1rem)] overflow-y-auto rounded-[var(--ui-radius)] border border-white/50 bg-slate-900/90 p-[clamp(0.85rem,2.4vw,1.5rem)] text-white shadow-2xl">
+      <div className="flex max-h-[82dvh] w-[min(94vw,28rem)] max-w-[94vw] flex-col gap-[clamp(0.55rem,1.4dvh,0.9rem)] overflow-y-auto overscroll-contain touch-pan-y rounded-[var(--ui-radius)] border border-white/50 bg-slate-900/90 p-[clamp(0.75rem,2.2vw,1.35rem)] text-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -280,7 +283,10 @@ export function PrivateRoomModal({
                 <button
                   type="button"
                   disabled={!isHost}
-                  onClick={() => onChangeMatchRules('team4v4')}
+                  onClick={() => {
+                    onChangeMatchRules('team4v4');
+                    setFillBots(true);
+                  }}
                   className={
                     matchRules === 'team4v4'
                       ? 'cursor-pointer rounded-xl border border-sky-300/80 bg-sky-500/25 py-2 text-[10px] font-black tracking-wider text-sky-100 uppercase shadow disabled:cursor-default'
@@ -292,20 +298,45 @@ export function PrivateRoomModal({
               </div>
             </div>
 
-            {/* Host Start Match Button or Waiting Message */}
+            {/* Host Fill Empty Slots with Bots Toggle + Start Match Button */}
             {isHost ? (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={fillBots}
+                  onClick={() => setFillBots((v) => !v)}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-left transition hover:border-cyan-300/50"
+                >
+                  <div>
+                    <div className="text-[11px] font-black tracking-wide text-white uppercase">
+                      Fill Empty Slots with Bots
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Start immediately even with 1–3 friends
+                    </div>
+                  </div>
+                  <span
+                    className={
+                      fillBots
+                        ? 'flex h-5 w-9 items-center justify-end rounded-full bg-emerald-400 p-0.5 transition'
+                        : 'flex h-5 w-9 items-center justify-start rounded-full bg-slate-700 p-0.5 transition'
+                    }
+                  >
+                    <span className="h-4 w-4 rounded-full bg-white shadow" />
+                  </span>
+                </button>
                 <button
                   type="button"
                   disabled={!canStart}
-                  onClick={onStartMatch}
+                  onClick={() => onStartMatch(fillBots)}
                   className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3.5 text-sm font-black tracking-widest text-slate-950 uppercase shadow-xl transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Start Match ({players.length}/{slotLimit})
                 </button>
                 {!canStart && (
                   <p className="text-center text-[11px] font-semibold text-amber-300">
-                    Need at least 2 players to start
+                    Need at least 2 players to start (or enable Fill with Bots)
                   </p>
                 )}
               </div>

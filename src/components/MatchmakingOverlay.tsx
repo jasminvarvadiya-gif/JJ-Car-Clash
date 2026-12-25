@@ -1,7 +1,16 @@
+import { Client, type Room } from 'colyseus.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_PLAYERS } from '../game/botManager';
+import { getDefaultServerUrl } from '../game/network';
 import type { MatchRules } from '../game/roomManager';
 import { KartMiniIcon, TrophyIcon, WifiIcon } from './Icons';
+
+function toServerMode(rules: MatchRules): string {
+  if (rules === 'elimination') return 'ELIMINATION';
+  if (rules === 'grandprix') return 'GRANDPRIX';
+  if (rules === 'team4v4') return 'TEAM4V4';
+  return 'DEATHMATCH';
+}
 
 export interface MatchmakingSlot {
   id: string;
@@ -17,7 +26,7 @@ interface MatchmakingOverlayProps {
   realPlayers?: MatchmakingSlot[];
   onFillProgress?: (count: number) => void;
   onCountdownTick?: (label: string) => void;
-  onComplete: () => void;
+  onComplete: (publicRoom?: Room | null) => void;
   onCancel: () => void;
 }
 
@@ -50,6 +59,11 @@ export function MatchmakingOverlay({
   onTickRef.current = onCountdownTick;
 
   const slotTotal = matchRules === 'team4v4' ? 8 : MAX_PLAYERS;
+  const [serverHumans, setServerHumans] = useState<MatchmakingSlot[]>(realPlayers);
+  const [secondsLeft, setSecondsLeft] = useState(8);
+  const [countdownText, setCountdownText] = useState<string | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  const matchStartedRef = useRef(false);
 
   // Build ordered target slots: local player + any real connected players first, then varied AI racers
   const targetSlots = useMemo<MatchmakingSlot[]>(() => {
@@ -61,7 +75,7 @@ export function MatchmakingOverlay({
         isLocal: true,
       },
     ];
-    for (const rp of realPlayers) {
+    for (const rp of serverHumans) {
       if (slots.length >= slotTotal) break;
       if (!rp.isLocal) slots.push(rp);
     }
@@ -79,61 +93,129 @@ export function MatchmakingOverlay({
       });
     }
     return slots;
-  }, [playerName, playerColor, realPlayers, slotTotal]);
+  }, [playerName, playerColor, serverHumans, slotTotal]);
 
   const [filledCount, setFilledCount] = useState(1);
-  const [countdownText, setCountdownText] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const timers: number[] = [];
+    matchStartedRef.current = false;
 
+    const triggerCountdown = () => {
+      if (cancelled || matchStartedRef.current) return;
+      matchStartedRef.current = true;
+      setFilledCount(slotTotal);
+      onFillRef.current?.(slotTotal);
+
+      let elapsed = 0;
+      const steps: Array<{ label: string; delay: number }> = [
+        { label: '3', delay: 200 },
+        { label: '2', delay: 480 },
+        { label: '1', delay: 480 },
+        { label: 'GO!', delay: 480 },
+      ];
+      for (const step of steps) {
+        elapsed += step.delay;
+        const t = window.setTimeout(() => {
+          if (!cancelled) {
+            setCountdownText(step.label);
+            onTickRef.current?.(step.label);
+          }
+        }, elapsed);
+        timers.push(t);
+      }
+
+      elapsed += 380;
+      const finishTimer = window.setTimeout(() => {
+        if (!cancelled) onCompleteRef.current(roomRef.current);
+      }, elapsed);
+      timers.push(finishTimer);
+    };
+
+    // Local 8s fallback timer so matches ALWAYS start quickly even if server is offline
+    let localSecs = 8;
+    setSecondsLeft(8);
     onFillRef.current?.(1);
-    // Staggered slot-fill timings (360–640ms per slot)
-    let elapsed = 0;
-    for (let nextCount = 2; nextCount <= targetSlots.length; nextCount++) {
-      const stepDelay = 360 + Math.floor(Math.random() * 280);
-      elapsed += stepDelay;
-      const t = window.setTimeout(() => {
-        if (!cancelled) {
-          setFilledCount(nextCount);
-          onFillRef.current?.(nextCount);
-        }
-      }, elapsed);
-      timers.push(t);
-    }
+    const localInterval = window.setInterval(() => {
+      if (cancelled || matchStartedRef.current) return;
+      localSecs = Math.max(0, localSecs - 1);
+      setSecondsLeft(localSecs);
+      if (localSecs <= 0) {
+        window.clearInterval(localInterval);
+        triggerCountdown();
+      }
+    }, 1000);
 
-    // Countdown sequence: 3 -> 2 -> 1 -> GO! -> enter arena
-    const steps: Array<{ label: string; delay: number }> = [
-      { label: '3', delay: 280 },
-      { label: '2', delay: 540 },
-      { label: '1', delay: 540 },
-      { label: 'GO!', delay: 540 },
-    ];
-    for (const step of steps) {
-      elapsed += step.delay;
-      const t = window.setTimeout(() => {
-        if (!cancelled) {
-          setCountdownText(step.label);
-          onTickRef.current?.(step.label);
+    // Connect to Colyseus Quick Match room for real human matchmaking + 8s server timer
+    const client = new Client(getDefaultServerUrl());
+    void client
+      .joinOrCreate('arena', {
+        isPrivate: false,
+        name: playerName.trim() || 'You',
+        mode: toServerMode(matchRules),
+      })
+      .then((room) => {
+        if (cancelled) {
+          void room.leave();
+          return;
         }
-      }, elapsed);
-      timers.push(t);
-    }
+        roomRef.current = room;
 
-    elapsed += 420;
-    const finishTimer = window.setTimeout(() => {
-      if (!cancelled) onCompleteRef.current();
-    }, elapsed);
-    timers.push(finishTimer);
+        room.onMessage(
+          'roster',
+          (payload: { players?: Array<{ id: string; name: string; color: number }> }) => {
+            if (cancelled || !Array.isArray(payload?.players)) return;
+            const list: MatchmakingSlot[] = payload.players.map((p) => ({
+              id: p.id,
+              name: p.name || 'Racer',
+              color: `#${(p.color ?? 0x06b6d4).toString(16).padStart(6, '0')}`,
+              isLocal: p.id === room.sessionId,
+            }));
+            setServerHumans(list);
+            const humanCount = Math.max(1, list.length);
+            setFilledCount((prev) => Math.max(prev, Math.min(slotTotal, humanCount)));
+            onFillRef.current?.(Math.min(slotTotal, humanCount));
+          }
+        );
+
+        room.onMessage(
+          'matchmaking_status',
+          (payload: { secondsLeft?: number; realPlayers?: number }) => {
+            if (cancelled || matchStartedRef.current) return;
+            if (typeof payload?.secondsLeft === 'number') {
+              localSecs = payload.secondsLeft;
+              setSecondsLeft(payload.secondsLeft);
+            }
+          }
+        );
+
+        room.onMessage('match_started', () => {
+          window.clearInterval(localInterval);
+          triggerCountdown();
+        });
+      })
+      .catch(() => {
+        // Server offline — local 8s fallback timer handles bot backfill seamlessly
+      });
 
     return () => {
       cancelled = true;
+      window.clearInterval(localInterval);
       for (const t of timers) window.clearTimeout(t);
     };
-  }, [targetSlots.length]);
+  }, [matchRules, playerName, slotTotal]);
+
+  const handleCancelClick = () => {
+    if (roomRef.current) {
+      void roomRef.current.leave();
+      roomRef.current = null;
+    }
+    onCancel();
+  };
 
   const allFilled = filledCount >= targetSlots.length;
+  const formattedTimer = `0:${String(secondsLeft).padStart(2, '0')}`;
 
   return (
     <div
@@ -157,7 +239,7 @@ export function MatchmakingOverlay({
             <span className="text-[11px] font-black tracking-wider text-cyan-200 uppercase sm:text-xs">
               {allFilled
                 ? 'Match Found!'
-                : `Joining room... ${filledCount}/${targetSlots.length}`}
+                : `Finding players... ${formattedTimer}`}
             </span>
           </div>
 
@@ -185,7 +267,7 @@ export function MatchmakingOverlay({
             </div>
           ) : (
             <div className="text-xs font-bold tracking-wide text-slate-200 sm:text-sm">
-              Finding Players ({filledCount}/{targetSlots.length})
+              PLAYERS: {filledCount}/{targetSlots.length} · Waiting {formattedTimer}
             </div>
           )}
         </div>
@@ -226,7 +308,7 @@ export function MatchmakingOverlay({
         {!countdownText && (
           <button
             type="button"
-            onClick={onCancel}
+            onClick={handleCancelClick}
             className="cursor-pointer rounded-full border border-white/20 bg-white/5 px-4 py-1 text-[10px] font-bold tracking-widest text-white/75 uppercase transition hover:bg-white/15"
           >
             Cancel

@@ -1,3 +1,5 @@
+import { BOOST_TRAILS, VEHICLES, type PlayerUpgradeLevels, type VehicleId } from './garage';
+
 export type TopperId = 'none' | 'visor' | 'crown' | 'flag';
 
 export interface DriverTopper {
@@ -21,6 +23,10 @@ export interface KartSkin {
   helmetColor: number;
   cssBody: string;
   cssAccent: string;
+  premium?: boolean;
+  costCoins?: number;
+  costGems?: number;
+  finishLabel?: string;
 }
 
 export const KART_SKINS: KartSkin[] = [
@@ -78,17 +84,87 @@ export const KART_SKINS: KartSkin[] = [
     cssBody: '#f43f5e',
     cssAccent: '#fde047',
   },
+  {
+    id: 'titanium-chrome',
+    name: 'Titanium Chrome',
+    bodyColor: 0xcbd5e1,
+    accentColor: 0x38bdf8,
+    helmetColor: 0xf8fafc,
+    cssBody: '#cbd5e1',
+    cssAccent: '#38bdf8',
+    premium: true,
+    costCoins: 300,
+    finishLabel: 'METALLIC FINISH',
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Obsidian Gold',
+    bodyColor: 0x18181b,
+    accentColor: 0xfacc15,
+    helmetColor: 0xfde047,
+    cssBody: '#18181b',
+    cssAccent: '#facc15',
+    premium: true,
+    costCoins: 450,
+    costGems: 15,
+    finishLabel: 'PRO CARBON',
+  },
+  {
+    id: 'emerald-carbon',
+    name: 'Emerald Carbon',
+    bodyColor: 0x059669,
+    accentColor: 0xa7f3d0,
+    helmetColor: 0xecfdf5,
+    cssBody: '#059669',
+    cssAccent: '#a7f3d0',
+    premium: true,
+    costCoins: 400,
+    finishLabel: 'ANODIZED',
+  },
+  {
+    id: 'cobalt-alloy',
+    name: 'Cobalt Alloy',
+    bodyColor: 0x1d4ed8,
+    accentColor: 0x93c5fd,
+    helmetColor: 0xeff6ff,
+    cssBody: '#1d4ed8',
+    cssAccent: '#93c5fd',
+    premium: true,
+    costCoins: 350,
+    finishLabel: 'PEARL COAT',
+  },
 ];
 
+export const STARTER_SKINS = KART_SKINS.filter((s) => !s.premium);
+export const PREMIUM_SKINS = KART_SKINS.filter((s) => s.premium);
+
 export interface PlayerProfile {
+  playerId: string;
   name: string;
   coins: number;
+  gems: number;
+  totalKills: number;
+  bestScore: number;
+  totalWins: number;
   selectedSkinId: string;
   selectedTopperId: TopperId;
+  selectedVehicleId: VehicleId;
+  unlockedVehicles: VehicleId[];
+  unlockedSkins: string[];
+  selectedTrailId: string;
+  unlockedTrails: string[];
+  upgrades: PlayerUpgradeLevels;
   muted: boolean;
 }
 
 const STORAGE_KEY = 'kart_arena_profile_v1';
+
+function generatePlayerId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 const GUEST_PREFIXES = ['Turbo', 'Drift', 'Nitro', 'Apex', 'Zoom', 'Speed', 'Boost', 'Blaze'];
 const GUEST_SUFFIXES = ['Fox', 'Ace', 'Pilot', 'Racer', 'Star', 'Rex', 'Jet', 'Wave'];
@@ -101,54 +177,141 @@ function generateGuestName(): string {
 }
 
 const VALID_TOPPERS = new Set<TopperId>(['none', 'visor', 'crown', 'flag']);
+const VALID_VEHICLES = new Set<VehicleId>(VEHICLES.map((v) => v.id));
+const DEFAULT_UNLOCKED_SKINS = STARTER_SKINS.map((s) => s.id);
+
+function clampUpgradeLevel(val: unknown): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 1;
+  return Math.max(1, Math.min(5, Math.floor(val)));
+}
 
 export function getSkinById(id: string): KartSkin {
   return KART_SKINS.find((s) => s.id === id) ?? KART_SKINS[0];
+}
+
+function createDefaultProfile(): PlayerProfile {
+  return {
+    playerId: generatePlayerId(),
+    name: generateGuestName(),
+    coins: 0,
+    gems: 0,
+    totalKills: 0,
+    bestScore: 0,
+    totalWins: 0,
+    selectedSkinId: KART_SKINS[0].id,
+    selectedTopperId: 'visor',
+    selectedVehicleId: 'classic',
+    unlockedVehicles: ['classic'],
+    unlockedSkins: [...DEFAULT_UNLOCKED_SKINS],
+    selectedTrailId: 'default',
+    unlockedTrails: ['default'],
+    upgrades: { speed: 1, boost: 1, armor: 1 },
+    muted: false,
+  };
 }
 
 export function loadPlayerProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const fresh: PlayerProfile = {
-        name: generateGuestName(),
-        coins: 0,
-        selectedSkinId: KART_SKINS[0].id,
-        selectedTopperId: 'visor',
-        muted: false,
-      };
+      const fresh = createDefaultProfile();
       savePlayerProfile(fresh);
       return fresh;
     }
 
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
-    const validSkin = KART_SKINS.some((s) => s.id === parsed.selectedSkinId)
-      ? (parsed.selectedSkinId as string)
-      : KART_SKINS[0].id;
+    const unlockedSkinsSet = new Set<string>(DEFAULT_UNLOCKED_SKINS);
+    if (Array.isArray(parsed.unlockedSkins)) {
+      for (const s of parsed.unlockedSkins) {
+        if (typeof s === 'string' && KART_SKINS.some((k) => k.id === s)) {
+          unlockedSkinsSet.add(s);
+        }
+      }
+    }
+
+    const unlockedVehiclesSet = new Set<VehicleId>(['classic']);
+    if (Array.isArray(parsed.unlockedVehicles)) {
+      for (const v of parsed.unlockedVehicles) {
+        if (typeof v === 'string' && VALID_VEHICLES.has(v as VehicleId)) {
+          unlockedVehiclesSet.add(v as VehicleId);
+        }
+      }
+    }
+
+    const unlockedTrailsSet = new Set<string>(['default']);
+    if (Array.isArray(parsed.unlockedTrails)) {
+      for (const t of parsed.unlockedTrails) {
+        if (typeof t === 'string' && BOOST_TRAILS.some((tr) => tr.id === t)) {
+          unlockedTrailsSet.add(t);
+        }
+      }
+    }
+
+    const validSkin =
+      typeof parsed.selectedSkinId === 'string' && unlockedSkinsSet.has(parsed.selectedSkinId)
+        ? parsed.selectedSkinId
+        : KART_SKINS[0].id;
     const validTopper: TopperId =
       typeof parsed.selectedTopperId === 'string' && VALID_TOPPERS.has(parsed.selectedTopperId as TopperId)
         ? (parsed.selectedTopperId as TopperId)
         : 'none';
+    const validVehicle: VehicleId =
+      typeof parsed.selectedVehicleId === 'string' &&
+      unlockedVehiclesSet.has(parsed.selectedVehicleId as VehicleId)
+        ? (parsed.selectedVehicleId as VehicleId)
+        : 'classic';
+    const validTrail =
+      typeof parsed.selectedTrailId === 'string' && unlockedTrailsSet.has(parsed.selectedTrailId)
+        ? parsed.selectedTrailId
+        : 'default';
+
     const name =
       typeof parsed.name === 'string' && parsed.name.trim().length > 0
         ? parsed.name.trim().slice(0, 16)
         : generateGuestName();
 
-    return {
+    const playerId =
+      typeof parsed.playerId === 'string' && parsed.playerId.trim().length >= 6
+        ? parsed.playerId.trim().slice(0, 48)
+        : generatePlayerId();
+
+    const loaded: PlayerProfile = {
+      playerId,
       name,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : 0,
+      gems: typeof parsed.gems === 'number' && parsed.gems >= 0 ? Math.floor(parsed.gems) : 0,
+      totalKills:
+        typeof parsed.totalKills === 'number' && parsed.totalKills >= 0
+          ? Math.floor(parsed.totalKills)
+          : 0,
+      bestScore:
+        typeof parsed.bestScore === 'number' && parsed.bestScore >= 0
+          ? Math.floor(parsed.bestScore)
+          : 0,
+      totalWins:
+        typeof parsed.totalWins === 'number' && parsed.totalWins >= 0
+          ? Math.floor(parsed.totalWins)
+          : 0,
       selectedSkinId: validSkin,
       selectedTopperId: validTopper,
+      selectedVehicleId: validVehicle,
+      unlockedVehicles: Array.from(unlockedVehiclesSet),
+      unlockedSkins: Array.from(unlockedSkinsSet),
+      selectedTrailId: validTrail,
+      unlockedTrails: Array.from(unlockedTrailsSet),
+      upgrades: {
+        speed: clampUpgradeLevel(parsed.upgrades?.speed),
+        boost: clampUpgradeLevel(parsed.upgrades?.boost),
+        armor: clampUpgradeLevel(parsed.upgrades?.armor),
+      },
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : false,
     };
+    if (!parsed.playerId) {
+      savePlayerProfile(loaded);
+    }
+    return loaded;
   } catch {
-    return {
-      name: generateGuestName(),
-      coins: 0,
-      selectedSkinId: KART_SKINS[0].id,
-      selectedTopperId: 'visor',
-      muted: false,
-    };
+    return createDefaultProfile();
   }
 }
 

@@ -21,6 +21,8 @@ export class PlayerState extends Schema {
   @type('string') activeWeapon: string = '';
   @type('boolean') shieldActive: boolean = false;
   @type('boolean') isHost: boolean = false;
+  @type('string') team: string = 'blue';
+  @type('string') statusEffect: string = '';
 }
 
 export class GameState extends Schema {
@@ -33,4 +35,5 @@ export class GameState extends Schema {
   @type('boolean') overdrive: boolean = false;
   @type('number') safeZoneRadius: number = 104;
   @type('string') weather: string = 'MORNING';
+  @type('string') mapId: string = 'alpine';
 }

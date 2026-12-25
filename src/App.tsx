@@ -12,8 +12,6 @@ import {
 import { MAX_PLAYERS, type LobbySnapshot } from './game/botManager';
 import type { WeaponState } from './game/weapons';
 import {
-  DRIVER_TOPPERS,
-  KART_SKINS,
   getSkinById,
   loadPlayerProfile,
   savePlayerProfile,
@@ -21,21 +19,35 @@ import {
   type PlayerProfile,
   type TopperId,
 } from './game/skins';
+import {
+  UPGRADE_TRACKS,
+  VEHICLES,
+  computeKartModifiers,
+  getUpgradeCost,
+  getVehicleById,
+  isVehicleMilestoneMet,
+  type BoostTrailSpec,
+  type UpgradeKey,
+  type VehicleSpec,
+} from './game/garage';
 import { MiniMap, type MiniMapState } from './components/MiniMap';
 import { MatchmakingOverlay } from './components/MatchmakingOverlay';
 import { WeaponIcon, getWeaponDisplayName } from './components/WeaponIcon';
 import {
   BlastIcon,
   BoltIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   CoinIcon,
   CrateIcon,
   FilmIcon,
+  FlameIcon,
+  GaugeIcon,
+  GemIcon,
+  KartMiniIcon,
   LeafIcon,
   PlusIcon,
   SettingsIcon,
-  TopperIcon,
+  ShieldIcon,
+  StoreIcon,
   TrophyIcon,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -46,7 +58,24 @@ import {
 import type { WeatherType } from './game/weather';
 import { PrivateRoomModal } from './components/PrivateRoomModal';
 import { DailyRewardModal } from './components/DailyRewardModal';
+import { GarageModal, type GarageTab } from './components/GarageModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { FunPanel } from './components/FunPanel';
+import { recordMatch } from './game/missions';
 import { LoadingScreen } from './components/LoadingScreen';
+import { VirtualJoystick } from './components/VirtualJoystick';
+import { VoiceChatControl } from './components/VoiceChatControl';
+import { VoiceChatManager, type VoiceChatSnapshot } from './game/voiceChat';
+import { shareVictoryCard } from './game/shareCard';
+import { getMapById, getNextMapId, type MapId } from './maps/maps';
+import {
+  calculateMatchScore,
+  creditRemoteProfileReward,
+  fetchGlobalLeaderboard,
+  purchaseRemoteProfileItem,
+  submitMatchScore,
+  syncRemoteProfilePrefs,
+} from './game/leaderboardClient';
 import {
   claimDailyReward,
   getDailyRewardStatus,
@@ -94,61 +123,47 @@ function getWeaponBadgeStyle(type: WeaponState['type']): {
   pill: string;
 } {
   switch (type) {
-    case 'rocket':
+    case 'missile':
       return {
-        card: 'border-orange-300/80 bg-orange-950/70 shadow-[0_0_20px_rgba(249,115,22,0.45)]',
-        box: 'bg-orange-500/30 ring-orange-300/85',
+        card: 'border-slate-300/80 bg-slate-900/75 shadow-[0_0_18px_rgba(148,163,184,0.4)]',
+        box: 'bg-slate-600/35 ring-slate-300/80',
+        label: 'text-slate-100',
+        pill: 'border-slate-200/85 bg-gradient-to-r from-slate-200 to-orange-300 text-slate-950',
+      };
+    case 'fire':
+      return {
+        card: 'border-orange-300/85 bg-orange-950/75 shadow-[0_0_22px_rgba(249,115,22,0.5)]',
+        box: 'bg-orange-500/30 ring-orange-300/90',
         label: 'text-orange-200',
-        pill: 'border-orange-200/85 bg-gradient-to-r from-orange-500 to-amber-400 text-slate-950',
+        pill: 'border-orange-200/90 bg-gradient-to-r from-orange-500 to-amber-300 text-slate-950',
       };
-    case 'mg':
+    case 'water':
       return {
-        card: 'border-amber-300/80 bg-amber-950/70 shadow-[0_0_20px_rgba(251,191,36,0.4)]',
-        box: 'bg-amber-400/25 ring-amber-300/80',
-        label: 'text-amber-200',
-        pill: 'border-amber-200/85 bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950',
-      };
-    case 'mine':
-      return {
-        card: 'border-rose-300/80 bg-rose-950/70 shadow-[0_0_20px_rgba(244,63,94,0.42)]',
-        box: 'bg-rose-500/30 ring-rose-300/80',
-        label: 'text-rose-200',
-        pill: 'border-rose-200/85 bg-gradient-to-r from-rose-500 to-red-400 text-white',
-      };
-    case 'shield':
-      return {
-        card: 'border-cyan-300/85 bg-cyan-950/75 shadow-[0_0_22px_rgba(34,211,238,0.5)]',
-        box: 'bg-cyan-500/30 ring-cyan-200/90',
-        label: 'text-cyan-100',
-        pill: 'border-cyan-200/90 bg-gradient-to-r from-cyan-400 to-sky-300 text-slate-950',
-      };
-    case 'homing':
-      return {
-        card: 'border-fuchsia-300/85 bg-fuchsia-950/75 shadow-[0_0_22px_rgba(217,70,239,0.5)]',
-        box: 'bg-fuchsia-500/30 ring-fuchsia-200/85',
-        label: 'text-fuchsia-200',
-        pill: 'border-fuchsia-200/90 bg-gradient-to-r from-fuchsia-400 to-pink-400 text-slate-950',
-      };
-    case 'emp':
-      return {
-        card: 'border-sky-300/85 bg-sky-950/75 shadow-[0_0_22px_rgba(56,189,248,0.5)]',
-        box: 'bg-sky-400/30 ring-sky-200/90',
+        card: 'border-sky-300/85 bg-sky-950/75 shadow-[0_0_22px_rgba(14,165,233,0.5)]',
+        box: 'bg-sky-500/30 ring-sky-200/90',
         label: 'text-sky-100',
-        pill: 'border-sky-100/90 bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950',
+        pill: 'border-sky-200/90 bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950',
       };
-    case 'disc':
+    case 'thunder':
       return {
-        card: 'border-yellow-300/85 bg-orange-950/75 shadow-[0_0_22px_rgba(250,204,21,0.48)]',
-        box: 'bg-amber-500/30 ring-yellow-200/90',
+        card: 'border-yellow-300/85 bg-amber-950/75 shadow-[0_0_22px_rgba(250,204,21,0.5)]',
+        box: 'bg-amber-400/30 ring-yellow-200/90',
         label: 'text-yellow-200',
-        pill: 'border-yellow-200/90 bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950',
+        pill: 'border-yellow-200/90 bg-gradient-to-r from-yellow-400 to-sky-300 text-slate-950',
       };
-    case 'spread':
+    case 'ice':
       return {
-        card: 'border-red-300/85 bg-red-950/75 shadow-[0_0_22px_rgba(239,68,68,0.48)]',
-        box: 'bg-red-500/30 ring-rose-200/85',
+        card: 'border-cyan-200/85 bg-cyan-950/75 shadow-[0_0_22px_rgba(103,232,249,0.5)]',
+        box: 'bg-cyan-400/30 ring-cyan-100/90',
+        label: 'text-cyan-100',
+        pill: 'border-cyan-100/90 bg-gradient-to-r from-cyan-300 to-white text-slate-950',
+      };
+    case 'mega':
+      return {
+        card: 'border-rose-300/85 bg-rose-950/75 shadow-[0_0_24px_rgba(239,68,68,0.55)]',
+        box: 'bg-rose-500/30 ring-rose-200/90',
         label: 'text-rose-200',
-        pill: 'border-rose-200/85 bg-gradient-to-r from-red-500 to-orange-400 text-white',
+        pill: 'border-rose-200/90 bg-gradient-to-r from-rose-500 to-amber-300 text-slate-950',
       };
   }
 }
@@ -207,12 +222,25 @@ export function App() {
   const [spectatingName, setSpectatingName] = useState<string | null>(null);
   const [zoneShrinking, setZoneShrinking] = useState(false);
   const [outsideZone, setOutsideZone] = useState(false);
-  const [activeWeather, setActiveWeather] = useState<WeatherType>('WINTER');
+  const [activeWeather, setActiveWeather] = useState<WeatherType>('MORNING');
+  const [weatherAuto, setWeatherAuto] = useState(true);
+  const [activeMapId, setActiveMapId] = useState<MapId>('alpine');
+  const [killCamName, setKillCamName] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [unlockedVehicleBanner, setUnlockedVehicleBanner] = useState<VehicleSpec | null>(null);
   const [blueScore, setBlueScore] = useState(0);
   const [redScore, setRedScore] = useState(0);
-  const [lobbyTab, setLobbyTab] = useState<'paint' | 'topper'>('paint');
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showDailyModal, setShowDailyModal] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [garageTab, setGarageTab] = useState<GarageTab | null>(null);
+  const [showCtrlHint, setShowCtrlHint] = useState(false);
+  const [lastMatchStats, setLastMatchStats] = useState<{
+    kills: number;
+    deaths: number;
+    score: number;
+    isNewBest: boolean;
+  } | null>(null);
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus>(() => getDailyRewardStatus());
   const dailyAutoOpenedRef = useRef(false);
   const [inviteJoinCode, setInviteJoinCode] = useState('');
@@ -222,6 +250,16 @@ export function App() {
   const [roomIsHost, setRoomIsHost] = useState(false);
   const [roomPlayers, setRoomPlayers] = useState<RoomPlayer[]>([]);
   const roomManagerRef = useRef<PrivateRoomManager | null>(null);
+  const voiceChatRef = useRef<VoiceChatManager | null>(null);
+  const [voiceSnapshot, setVoiceSnapshot] = useState<VoiceChatSnapshot>({
+    connected: false,
+    micEnabled: false,
+    deafened: false,
+    isTeamOnly: false,
+    myTeam: 'blue',
+    error: null,
+    peers: [],
+  });
   const localRoomIdRef = useRef<string>(
     `player-${Math.random().toString(36).slice(2, 9)}`
   );
@@ -287,6 +325,16 @@ export function App() {
     });
   }, []);
 
+  const refreshMyRankSummary = useCallback(async () => {
+    await fetchGlobalLeaderboard('all', 100, profileRef.current.playerId);
+  }, []);
+
+  useEffect(() => {
+    if (screen === 'menu') {
+      void refreshMyRankSummary();
+    }
+  }, [screen, refreshMyRankSummary]);
+
   useEffect(() => {
     const touch =
       typeof window !== 'undefined' &&
@@ -331,16 +379,18 @@ export function App() {
       },
       onWeaponPickup: (picked) => {
         setWeaponPopKey((k) => k + 1);
+        const ammoSuffix = picked.ammo > 0 ? ` x${picked.ammo}` : '';
         setPickupToast({
           id: Date.now(),
           type: picked.type,
-          label: getWeaponDisplayName(picked.type),
+          label: `${getWeaponDisplayName(picked.type)}${ammoSuffix}`,
         });
         if (pickupToastTimerRef.current) window.clearTimeout(pickupToastTimerRef.current);
-        pickupToastTimerRef.current = window.setTimeout(() => setPickupToast(null), 1250);
+        pickupToastTimerRef.current = window.setTimeout(() => setPickupToast(null), 1350);
       },
       onKillStreak: (streak, label) => {
         setStreakBanner({ id: Date.now(), streak, label });
+        updateProfile((p) => ({ ...p, coins: p.coins + streak * 10 })); // streak bonus
         if (streakTimerRef.current) window.clearTimeout(streakTimerRef.current);
         streakTimerRef.current = window.setTimeout(() => setStreakBanner(null), 1900);
       },
@@ -401,15 +451,69 @@ export function App() {
           const placementIdx = summary.standings.findIndex((s) => s.isPlayer);
           const rules = summary.mode ?? 'deathmatch';
           const durationSec = Math.max(1, Math.round((Date.now() - matchStartMsRef.current) / 1000));
+          const kills = playerEntry?.kills ?? 0;
+          const deaths = playerDeathsRef.current;
+          const won = summary.winnerIsPlayer;
+          const score = calculateMatchScore(kills, deaths, won);
+          const isNewBest = score > profileRef.current.bestScore;
+          const missionCoins = recordMatch(kills, won);
+          if (missionCoins) updateProfile((p) => ({ ...p, coins: p.coins + missionCoins }));
+
+          setLastMatchStats({ kills, deaths, score, isNewBest });
+          let newlyUnlocked: VehicleSpec | null = null;
+          updateProfile((p) => {
+            const nextKills = p.totalKills + kills;
+            const nextWins = p.totalWins + (won ? 1 : 0);
+            const nextBest = Math.max(p.bestScore, score);
+            const unlockedSet = new Set(p.unlockedVehicles);
+            for (const v of VEHICLES) {
+              if (
+                !unlockedSet.has(v.id) &&
+                isVehicleMilestoneMet(v.id, {
+                  totalKills: nextKills,
+                  totalWins: nextWins,
+                  bestScore: nextBest,
+                })
+              ) {
+                unlockedSet.add(v.id);
+                newlyUnlocked = v;
+              }
+            }
+            return {
+              ...p,
+              totalKills: nextKills,
+              bestScore: nextBest,
+              totalWins: nextWins,
+              unlockedVehicles: Array.from(unlockedSet),
+              gems: p.gems + (won ? 5 : 1),
+            };
+          });
+          if (newlyUnlocked) {
+            setUnlockedVehicleBanner(newlyUnlocked);
+          }
+
+          void submitMatchScore({
+            playerId: profileRef.current.playerId,
+            playerName: profileRef.current.name || 'You',
+            rules,
+            kills,
+            deaths,
+            score,
+            won,
+            durationSec,
+          }).then(() => {
+            void refreshMyRankSummary();
+          });
+
           void trackAnalyticsMatchEnd({
             playerName: profileRef.current.name || 'You',
             rules,
             roomType: roomManagerRef.current?.getCode() ? 'private_code' : 'quickmatch',
             roomCode: roomManagerRef.current?.getCode() ?? null,
-            kills: playerEntry?.kills ?? 0,
-            deaths: playerDeathsRef.current,
+            kills,
+            deaths,
             placement: placementIdx >= 0 ? placementIdx + 1 : null,
-            teamWin: rules === 'team4v4' ? summary.winnerIsPlayer : null,
+            teamWin: rules === 'team4v4' ? won : null,
             durationSec,
           });
         }
@@ -439,13 +543,23 @@ export function App() {
         setActiveWeather(data.weather);
         setBlueScore(data.blueScore);
         setRedScore(data.redScore);
+        setKillCamName(data.killCamName);
+        setActiveMapId(data.mapId);
       },
     });
     controllerRef.current = controller;
+    controller.setPlayerLoadout(
+      profileRef.current.selectedVehicleId,
+      profileRef.current.upgrades,
+      profileRef.current.selectedTrailId
+    );
     setLoadProgress(100);
     setLoadStatus('Ready!');
 
     // Fade out immediately after the first 3D frame paints (never block on network/SDK!)
+    const voiceMgr = new VoiceChatManager((snap) => setVoiceSnapshot(snap));
+    voiceChatRef.current = voiceMgr;
+
     const finishTimer = window.setTimeout(() => {
       setIsLoading(false);
       notifyLoadingStop();
@@ -473,17 +587,22 @@ export function App() {
       onPlayersChange: (players) => {
         setRoomPlayers(players);
         controllerRef.current?.syncRoomPlayers(players, localRoomIdRef.current);
+        const colRoom = roomManager.getColyseusRoom();
+        if (colRoom) {
+          voiceChatRef.current?.attachRoom(colRoom, false, roomManager.getMatchRules());
+        }
       },
       onRulesChange: (rules) => {
         setMatchRules(rules);
         controllerRef.current?.setMatchRules(rules);
       },
-      onMatchStart: (rules) => {
+      onMatchStart: (rules, fillBots) => {
         setMatchRules(rules);
         controllerRef.current?.setMatchRules(rules);
         setShowFriendsModal(false);
         setGameMode('private');
         controllerRef.current?.setGameMode('private');
+        controllerRef.current?.setPrivateBotBackfill(fillBots);
         matchCoinsRef.current = 0;
         setMatchCoinsEarned(0);
         setReviveUsed(false);
@@ -545,6 +664,8 @@ export function App() {
       if (impactFlashTimerRef.current) window.clearTimeout(impactFlashTimerRef.current);
       if (streakTimerRef.current) window.clearTimeout(streakTimerRef.current);
       if (overdriveBannerTimerRef.current) window.clearTimeout(overdriveBannerTimerRef.current);
+      voiceChatRef.current?.disconnect();
+      voiceChatRef.current = null;
       roomManager.dispose();
       roomManagerRef.current = null;
       controllerRef.current = null;
@@ -566,8 +687,26 @@ export function App() {
   // Keep touch auto-gas synced when playing on touch devices
   useEffect(() => {
     if (!isTouchDevice) return;
-    controllerRef.current?.setTouchInput({ gas: screen === 'playing' && !matchOver && autoGas });
+    const active = screen === 'playing' && !matchOver;
+    controllerRef.current?.setTouchInput({
+      gas: active && autoGas,
+      ...(active ? {} : { steerAxis: 0, throttleAxis: 0 }),
+    });
   }, [isTouchDevice, screen, matchOver, autoGas]);
+
+  // Show a concise dismissible 3-second control strip on the player's first match
+  useEffect(() => {
+    if (screen !== 'playing' || matchOver) return;
+    try {
+      if (localStorage.getItem('kart_arena_ctrl_hint_seen_v1') === '1') return;
+      localStorage.setItem('kart_arena_ctrl_hint_seen_v1', '1');
+    } catch {
+      return;
+    }
+    setShowCtrlHint(true);
+    const t = window.setTimeout(() => setShowCtrlHint(false), 3200);
+    return () => window.clearTimeout(t);
+  }, [screen, matchOver]);
 
   // Enter fullscreen + landscape lock on the very first mobile tap anywhere
   useEffect(() => {
@@ -613,6 +752,184 @@ export function App() {
     );
   };
 
+  const syncLoadout = (p: PlayerProfile) => {
+    controllerRef.current?.setPlayerLoadout(p.selectedVehicleId, p.upgrades, p.selectedTrailId);
+  };
+
+  const handleSelectVehicle = (vehicle: VehicleSpec) => {
+    if (!profileRef.current.unlockedVehicles.includes(vehicle.id)) return;
+    updateProfile((p) => {
+      const next = { ...p, selectedVehicleId: vehicle.id };
+      syncLoadout(next);
+      return next;
+    });
+    void syncRemoteProfilePrefs({
+      playerId: profileRef.current.playerId,
+      equipped_kart: vehicle.id,
+    });
+  };
+
+  const handlePurchaseVehicle = (vehicle: VehicleSpec): { ok: boolean; message: string } => {
+    const cur = profileRef.current;
+    if (cur.unlockedVehicles.includes(vehicle.id)) {
+      handleSelectVehicle(vehicle);
+      return { ok: true, message: `${vehicle.name} equipped` };
+    }
+    if (
+      !isVehicleMilestoneMet(vehicle.id, {
+        totalKills: cur.totalKills,
+        totalWins: cur.totalWins,
+        bestScore: cur.bestScore,
+      })
+    ) {
+      return {
+        ok: false,
+        message: `Locked: ${vehicle.freeMilestoneLabel}`,
+      };
+    }
+    updateProfile((p) => {
+      const next: PlayerProfile = {
+        ...p,
+        unlockedVehicles: [...p.unlockedVehicles, vehicle.id],
+        selectedVehicleId: vehicle.id,
+      };
+      syncLoadout(next);
+      return next;
+    });
+    return { ok: true, message: `Unlocked & equipped ${vehicle.name}` };
+  };
+
+  const handleUpgradeStat = (key: UpgradeKey): { ok: boolean; message: string } => {
+    const track = UPGRADE_TRACKS.find((t) => t.key === key);
+    if (!track) return { ok: false, message: 'Invalid upgrade' };
+    const cur = profileRef.current;
+    const currentLvl = cur.upgrades[key] ?? 1;
+    const cost = getUpgradeCost(track, currentLvl);
+    if (cost === null) {
+      return { ok: false, message: `${track.name} is already maxed` };
+    }
+    if (cur.coins < cost) {
+      return {
+        ok: false,
+        message: `Insufficient Coins — Need ${cost - cur.coins} more`,
+      };
+    }
+    const nextLvl = currentLvl + 1;
+    updateProfile((p) => {
+      const next: PlayerProfile = {
+        ...p,
+        coins: p.coins - cost,
+        upgrades: {
+          ...p.upgrades,
+          [key]: nextLvl,
+        },
+      };
+      syncLoadout(next);
+      return next;
+    });
+    void purchaseRemoteProfileItem({
+      playerId: cur.playerId,
+      itemType: 'upgrade',
+      itemId: key,
+      currency: 'coins',
+    });
+    return { ok: true, message: `${track.name} upgraded to Lv.${nextLvl}` };
+  };
+
+  const handlePurchaseSkin = (
+    skin: KartSkin,
+    currency: 'coins' | 'gems'
+  ): { ok: boolean; message: string } => {
+    const cur = profileRef.current;
+    if (cur.unlockedSkins.includes(skin.id)) {
+      handleSelectSkin(skin);
+      return { ok: true, message: `${skin.name} equipped` };
+    }
+    if (currency === 'gems') {
+      const costGems = skin.costGems ?? 15;
+      if (cur.gems < costGems) {
+        return { ok: false, message: `Insufficient Gems — Need ${costGems - cur.gems} more` };
+      }
+      updateProfile((p) => ({
+        ...p,
+        gems: p.gems - costGems,
+        unlockedSkins: [...p.unlockedSkins, skin.id],
+        selectedSkinId: skin.id,
+      }));
+    } else {
+      const costCoins = skin.costCoins ?? 300;
+      if (cur.coins < costCoins) {
+        return { ok: false, message: `Insufficient Coins — Need ${costCoins - cur.coins} more` };
+      }
+      updateProfile((p) => ({
+        ...p,
+        coins: p.coins - costCoins,
+        unlockedSkins: [...p.unlockedSkins, skin.id],
+        selectedSkinId: skin.id,
+      }));
+    }
+    controllerRef.current?.setPlayerAppearance(
+      profileRef.current.name || 'You',
+      skin,
+      profileRef.current.selectedTopperId
+    );
+    return { ok: true, message: `Unlocked & equipped ${skin.name}` };
+  };
+
+  const handleSelectTrail = (trail: BoostTrailSpec) => {
+    if (!profileRef.current.unlockedTrails.includes(trail.id)) return;
+    updateProfile((p) => {
+      const next = { ...p, selectedTrailId: trail.id };
+      syncLoadout(next);
+      return next;
+    });
+  };
+
+  const handlePurchaseTrail = (
+    trail: BoostTrailSpec,
+    currency: 'coins' | 'gems'
+  ): { ok: boolean; message: string } => {
+    const cur = profileRef.current;
+    if (cur.unlockedTrails.includes(trail.id)) {
+      handleSelectTrail(trail);
+      return { ok: true, message: `${trail.name} trail equipped` };
+    }
+    if (currency === 'gems') {
+      const costGems = trail.costGems ?? 10;
+      if (cur.gems < costGems) {
+        return { ok: false, message: `Insufficient Gems — Need ${costGems - cur.gems} more` };
+      }
+      updateProfile((p) => {
+        const next: PlayerProfile = {
+          ...p,
+          gems: p.gems - costGems,
+          unlockedTrails: [...p.unlockedTrails, trail.id],
+          selectedTrailId: trail.id,
+        };
+        syncLoadout(next);
+        return next;
+      });
+    } else {
+      if (cur.coins < trail.costCoins) {
+        return {
+          ok: false,
+          message: `Insufficient Coins — Need ${trail.costCoins - cur.coins} more`,
+        };
+      }
+      updateProfile((p) => {
+        const next: PlayerProfile = {
+          ...p,
+          coins: p.coins - trail.costCoins,
+          unlockedTrails: [...p.unlockedTrails, trail.id],
+          selectedTrailId: trail.id,
+        };
+        syncLoadout(next);
+        return next;
+      });
+    }
+    return { ok: true, message: `Unlocked & equipped ${trail.name}` };
+  };
+
   const handleChangeMatchRules = (rules: MatchRules) => {
     setMatchRules(rules);
     controllerRef.current?.setMatchRules(rules);
@@ -638,19 +955,27 @@ export function App() {
     setScreen('matchmaking');
   };
 
-  const handleMatchmakingComplete = useCallback(() => {
+  const handleMatchmakingComplete = useCallback((publicRoom?: unknown) => {
     const safeName = profileRef.current.name.trim() || 'You';
+    const skin = getSkinById(profileRef.current.selectedSkinId);
     matchStartMsRef.current = Date.now();
     playerDeathsRef.current = 0;
     prevAliveRef.current = true;
     setScreen('playing');
     controllerRef.current?.startMatch();
+    if (gameMode === 'solo') {
+      if (publicRoom) {
+        voiceChatRef.current?.attachRoom(publicRoom as never, true, matchRules);
+      } else {
+        void voiceChatRef.current?.connectPublicRoom(safeName, skin.bodyColor, matchRules);
+      }
+    }
     void trackAnalyticsJoin({
       playerName: safeName,
       mode: 'quick',
       weather: activeWeather,
     });
-  }, [activeWeather]);
+  }, [activeWeather, gameMode, matchRules]);
 
   const handleMatchmakingCancel = useCallback(() => {
     controllerRef.current?.setLobbyFillCount(1);
@@ -694,9 +1019,9 @@ export function App() {
     setRoomIsHost(false);
   };
 
-  const handleStartPrivateMatch = () => {
+  const handleStartPrivateMatch = (fillBots: boolean) => {
     tryLockLandscape();
-    roomManagerRef.current?.startMatch();
+    roomManagerRef.current?.startMatch(fillBots);
   };
 
   const handleLeaveRoom = () => {
@@ -716,13 +1041,6 @@ export function App() {
       setReviveUsed(false);
       setCoinsDoubled(false);
       controllerRef.current?.restartMatch();
-    });
-  };
-
-  const handleRewardFreeCoins = () => {
-    if (adBusy) return;
-    showRewardedAd(() => {
-      updateProfile((p) => ({ ...p, coins: p.coins + 100 }));
     });
   };
 
@@ -748,6 +1066,7 @@ export function App() {
   const handleReturnToMenu = () => {
     setMatchOver(null);
     setScreen('menu');
+    voiceChatRef.current?.disconnect();
     controllerRef.current?.returnToMenu();
   };
 
@@ -762,6 +1081,10 @@ export function App() {
     const next = claimDailyReward();
     setDailyStatus(next);
     updateProfile((p) => ({ ...p, coins: p.coins + reward }));
+    void creditRemoteProfileReward({
+      playerId: profileRef.current.playerId,
+      coinsDelta: reward,
+    });
   };
 
   const [activeTouches, setActiveTouches] = useState<
@@ -805,7 +1128,7 @@ export function App() {
   const timerUrgent = timeRemaining <= 30 && !matchOver && screen === 'playing';
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-sky-300 select-none touch-none [-webkit-touch-callout:none]">
+    <div className="relative h-dvh w-screen overflow-hidden bg-sky-300 select-none touch-none [-webkit-touch-callout:none]">
       {/* Ultra-fast Loading Screen with CrazyGames SDK v3 loadingStart/loadingStop hooks */}
       <LoadingScreen
         visible={isLoading}
@@ -900,6 +1223,20 @@ export function App() {
                 style={{ left: tag.x, top: tag.y }}
                 className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center gap-0.5"
               >
+                {tag.isRevenge && (
+                  <div className="flex items-center gap-1 rounded border border-rose-400/90 bg-rose-950/90 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-rose-200 uppercase shadow">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-2.5 w-2.5 text-rose-300" aria-hidden="true">
+                      <polygon points="8,1 15,8 8,15 1,8" />
+                      <circle cx="8" cy="8" r="2" fill="currentColor" />
+                    </svg>
+                    <span>PAYBACK</span>
+                  </div>
+                )}
+                {tag.hasCrown && (
+                  <span className="rounded border border-amber-300/90 bg-amber-500/85 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-slate-950 uppercase shadow">
+                    CROWN 2X
+                  </span>
+                )}
                 {tag.team && (
                   <span
                     className={
@@ -1058,280 +1395,421 @@ export function App() {
         />
       )}
 
-      {/* ===================== UNIFIED PUBG-STYLE BOTTOM-DOCK LOBBY (DESKTOP & MOBILE) ===================== */}
-      {screen === 'menu' && (
-        <div
-          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 lg:p-5"
-          style={{
-            paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
-            paddingLeft: 'max(0.6rem, env(safe-area-inset-left))',
-            paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
-          }}
-        >
-          {/* Top Slim HUD Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-[var(--ui-gap)]">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-[var(--ui-gap)]">
-              <img
-                src="/logo.jpg"
-                alt="Kart Legends"
-                className="h-[clamp(2rem,4.5vmin,2.75rem)] w-[clamp(2rem,4.5vmin,2.75rem)] rounded-xl border border-white/30 bg-white object-cover shadow-md"
-              />
-              <span className="bg-gradient-to-r from-amber-300 via-white to-cyan-300 bg-clip-text text-[clamp(0.85rem,1.8vw,1.15rem)] font-black tracking-tight text-transparent drop-shadow">
-                KART LEGENDS
-              </span>
+      {/* ===================== ESPORTS SIDE-PANEL SHOWROOM LOBBY ===================== */}
+      {screen === 'menu' && (() => {
+        const mods = computeKartModifiers(profile.selectedVehicleId, profile.upgrades);
+        const speedPct = Math.min(100, Math.round((mods.speedMult - 0.92) * 520));
+        const boostPct = Math.min(100, Math.round((mods.boostDurationMult - 0.88) * 210));
+        const armorPct = Math.min(100, Math.round((mods.maxHp / 130) * 100));
+        const vehicleSpec = getVehicleById(profile.selectedVehicleId);
+        const modeDesc =
+          matchRules === 'elimination'
+            ? 'Last kart standing inside the shrinking zone'
+            : matchRules === 'grandprix'
+              ? 'Top score and eliminations win the cup'
+              : matchRules === 'team4v4'
+                ? 'Blue vs Red — squad up & outscore rivals'
+                : 'Most KOs in 3 min wins — instant respawn';
 
-              <input
-                type="text"
-                value={profile.name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                maxLength={16}
-                placeholder="Your name..."
-                className="touch-target-min w-[clamp(5.5rem,13vw,8.5rem)] rounded-full border border-white/30 bg-slate-900/80 px-[clamp(0.55rem,1.2vw,0.85rem)] py-1 text-[var(--fs-xs)] font-bold text-white outline-none backdrop-blur-md placeholder:text-white/40 focus:border-cyan-400"
-              />
-
-              <span className="flex items-center gap-1 rounded-full bg-slate-900/80 px-[clamp(0.45rem,1vw,0.7rem)] py-0.5 text-[var(--fs-2xs)] font-bold tracking-wider text-slate-200 uppercase ring-1 ring-white/25 backdrop-blur-md">
-                <span
-                  className={
-                    connectionStatus === 'online'
-                      ? 'h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                      : connectionStatus === 'connecting'
-                        ? 'h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400'
-                        : 'h-1.5 w-1.5 rounded-full bg-slate-400'
-                  }
+        return (
+          <div
+            className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4"
+            style={{
+              paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+              paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))',
+              paddingLeft: 'max(0.6rem, env(safe-area-inset-left))',
+              paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
+            }}
+          >
+            {/* Top Bar (Ultra-Slim) */}
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              {/* Top-Left: Logo + Editable Nickname + Coins + Gems */}
+              <div className="pointer-events-auto flex min-w-0 items-center gap-[var(--ui-gap)]">
+                <img
+                  src="/logo.jpg"
+                  alt="Kart Legends"
+                  className="h-[clamp(1.7rem,3.8vmin,2.4rem)] w-[clamp(1.7rem,3.8vmin,2.4rem)] shrink-0 rounded-xl border border-white/25 bg-white object-cover shadow-md"
                 />
-                <span>
-                  {connectionStatus === 'online'
-                    ? 'Online'
-                    : connectionStatus === 'connecting'
-                      ? 'Sync...'
-                      : 'Offline'}
-                </span>
-              </span>
+                <div className="relative flex min-w-0 items-center">
+                  <input
+                    type="text"
+                    value={profile.name}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    maxLength={16}
+                    placeholder="Your name..."
+                    aria-label="Edit nickname"
+                    className="touch-target-min w-[clamp(5.4rem,18vw,9rem)] min-w-0 rounded-full border border-white/25 bg-slate-950/75 py-1 pr-6 pl-3 text-[var(--fs-xs)] font-bold text-white shadow-lg outline-none backdrop-blur-md placeholder:text-white/40 focus:border-cyan-400"
+                  />
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </div>
 
-              <div className="flex items-center gap-1 rounded-full bg-slate-900/80 px-[clamp(0.45rem,1vw,0.7rem)] py-0.5 text-[var(--fs-xs)] font-black text-amber-300 ring-1 ring-amber-300/60 backdrop-blur-md">
-                <CoinIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)]" />
-                <span className="font-mono">{profile.coins}</span>
+                <div className="flex shrink-0 items-center gap-1 rounded-full border border-amber-300/45 bg-slate-950/75 px-2.5 py-1 text-[var(--fs-xs)] font-black text-amber-300 shadow-lg backdrop-blur-md">
+                  <CoinIcon className="h-3.5 w-3.5" />
+                  <span className="font-mono">{profile.coins.toLocaleString()}</span>
+                </div>
+
+                <div className="hidden shrink-0 items-center gap-1 rounded-full border border-fuchsia-300/40 bg-slate-950/75 px-2.5 py-1 text-[var(--fs-xs)] font-black text-fuchsia-200 shadow-lg backdrop-blur-md sm:flex">
+                  <GemIcon className="h-3.5 w-3.5 text-fuchsia-300" />
+                  <span className="font-mono">{profile.gems.toLocaleString()}</span>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="touch-target-min flex h-[clamp(1.65rem,3.5vmin,2rem)] w-[clamp(1.65rem,3.5vmin,2rem)] cursor-pointer items-center justify-center rounded-full border border-white/30 bg-slate-900/80 text-white backdrop-blur-md transition hover:bg-slate-800"
-              >
-                {muted ? (
-                  <VolumeOffIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)] text-rose-300" />
-                ) : (
-                  <VolumeOnIcon className="h-[clamp(0.75rem,1.5vw,0.9rem)] w-[clamp(0.75rem,1.5vw,0.9rem)] text-emerald-300" />
-                )}
-              </button>
+              {/* Top-Right: Online Dot + Lobby Count + Compact Mute & Weather Icon Buttons */}
+              <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+                <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/75 px-2.5 py-1 text-[var(--fs-2xs)] font-bold tracking-wider text-slate-200 uppercase shadow-lg backdrop-blur-md">
+                  <span
+                    className={
+                      connectionStatus === 'online'
+                        ? 'h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                        : connectionStatus === 'connecting'
+                          ? 'h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400'
+                          : 'h-1.5 w-1.5 rounded-full bg-slate-400'
+                    }
+                  />
+                  <span className="landscape-hide-meta hidden sm:inline">
+                    {connectionStatus === 'online'
+                      ? 'Online'
+                      : connectionStatus === 'connecting'
+                        ? 'Sync...'
+                        : 'Offline'}
+                  </span>
+                </span>
+
+                <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/75 px-2.5 py-1 text-[var(--fs-2xs)] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md">
+                  <span className="whitespace-nowrap">
+                    <span className="landscape-hide-meta hidden sm:inline">LOBBY: </span>
+                    {gameMode === 'private' && roomCode
+                      ? `${roomPlayers.length}/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS}`
+                      : `1/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS}`}
+                    <span className="landscape-hide-meta hidden md:inline"> READY</span>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !weatherAuto;
+                    setWeatherAuto(next);
+                    controllerRef.current?.setWeatherAutoCycle(next);
+                  }}
+                  aria-label="Toggle auto weather cycle"
+                  title={weatherAuto ? 'Weather: Auto Cycle' : 'Weather: Locked'}
+                  className="touch-target-min flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-cyan-200 shadow-lg backdrop-blur-md transition hover:border-cyan-300/60 sm:h-8 sm:w-8"
+                >
+                  <WeatherIcon type={activeWeather} className="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                  className="touch-target-min flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800 sm:h-8 sm:w-8"
+                >
+                  {muted ? (
+                    <VolumeOffIcon className="h-3.5 w-3.5 text-rose-300" />
+                  ) : (
+                    <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
+                  )}
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-900/80 px-[clamp(0.6rem,1.4vw,0.9rem)] py-1 text-[var(--fs-2xs)] font-black tracking-widest text-white uppercase shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-              <span>
-                {gameMode === 'private' && roomCode
-                  ? `LOBBY: ${roomPlayers.length}/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS} PLAYERS READY`
-                  : `LOBBY: 1/${matchRules === 'team4v4' ? 4 : MAX_PLAYERS} PLAYERS READY`}
-              </span>
-            </div>
-          </div>
+            {/* Desktop & Landscape Center Space: Left Nav Rail | Open 3D Showroom | Right Match Card */}
+            <div className="my-auto hidden items-center justify-between gap-4 md:flex">
+              {/* Left Floating Nav Rail */}
+              <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-950/70 p-1.5 shadow-[0_12px_36px_rgba(2,6,23,0.65)] backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setGarageTab('vehicles')}
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
+                >
+                  <KartMiniIcon className="h-4 w-4 text-cyan-300" />
+                  <span>Garage</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLeaderboard(true)}
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
+                >
+                  <TrophyIcon className="h-4 w-4 text-amber-300" />
+                  <span>Rank</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGarageTab('store')}
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-amber-300/30 bg-amber-500/12 py-2 text-[9px] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-115"
+                >
+                  <StoreIcon className="h-4 w-4 text-amber-300" />
+                  <span>Store</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDailyModal(true)}
+                  className="relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-emerald-300/35 bg-emerald-500/12 py-2 text-[9px] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-115"
+                >
+                  <CoinIcon className="h-4 w-4" />
+                  <span>Daily</span>
+                  {dailyStatus.canClaim && (
+                    <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenFriends}
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-cyan-300/35 bg-cyan-500/12 py-2 text-[9px] font-black tracking-wider text-cyan-100 uppercase transition hover:brightness-115"
+                >
+                  <WifiIcon className="h-4 w-4 text-cyan-300" />
+                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Invite'}</span>
+                </button>
+              </div>
 
-          {/* Bottom Dock: Bottom-Left Customizer + Bottom-Center Mode/Friends + Bottom-Right PLAY */}
-          <div className="flex flex-wrap items-end justify-between gap-[var(--ui-gap)]">
-            {/* Bottom-Left: Studio Garage Card (Paint / Topper / Free Coins / Daily) */}
-            <div className="pointer-events-auto flex flex-col gap-2 rounded-[var(--ui-radius)] border border-white/25 bg-slate-950/75 p-[var(--ui-pad)] text-white shadow-[0_12px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1">
+              {/* Right Floating Match Card */}
+              <div className="pointer-events-auto flex w-[clamp(14rem,22vw,17.5rem)] flex-col gap-2.5 rounded-2xl border border-white/15 bg-slate-950/75 p-3 shadow-[0_16px_44px_rgba(2,6,23,0.75)] backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase">
+                    Select Mode
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setLobbyTab('paint')}
+                    onClick={() => {
+                      const next = getNextMapId(activeMapId);
+                      setActiveMapId(next);
+                      controllerRef.current?.setMapId(next);
+                    }}
+                    title="Cycle Arena Map"
+                    className="cursor-pointer rounded border border-cyan-300/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200 uppercase transition hover:bg-cyan-500/25"
+                  >
+                    MAP: {getMapById(activeMapId).shortLabel}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMatchRules('deathmatch')}
                     className={
-                      lobbyTab === 'paint'
-                        ? 'touch-target-min cursor-pointer rounded-lg bg-cyan-400 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow'
-                        : 'touch-target-min cursor-pointer rounded-lg bg-white/8 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
+                      matchRules === 'deathmatch'
+                        ? 'cursor-pointer rounded-xl border border-cyan-300/80 bg-cyan-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.5)]'
+                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
                     }
                   >
-                    Paint
+                    Deathmatch
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLobbyTab('topper')}
+                    onClick={() => handleChangeMatchRules('elimination')}
                     className={
-                      lobbyTab === 'topper'
-                        ? 'touch-target-min cursor-pointer rounded-lg bg-cyan-400 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow'
-                        : 'touch-target-min cursor-pointer rounded-lg bg-white/8 px-[clamp(0.5rem,1.1vw,0.7rem)] py-1 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
+                      matchRules === 'elimination'
+                        ? 'cursor-pointer rounded-xl border border-rose-300/80 bg-rose-500 py-2 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.5)]'
+                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
                     }
                   >
-                    Custom
+                    Elimination
                   </button>
                   <button
                     type="button"
-                    disabled={adBusy}
-                    onClick={handleRewardFreeCoins}
-                    className="touch-target-min flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-500/25 px-[clamp(0.45rem,1vw,0.65rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-110 disabled:opacity-50"
+                    onClick={() => handleChangeMatchRules('grandprix')}
+                    className={
+                      matchRules === 'grandprix'
+                        ? 'cursor-pointer rounded-xl border border-amber-200/80 bg-amber-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.5)]'
+                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
+                    }
                   >
-                    <FilmIcon className="h-3 w-3" />
-                    <span>{adBusy ? 'Ad...' : '+100'}</span>
+                    Grand Prix
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowDailyModal(true)}
-                    className="touch-target-min relative flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-500/25 px-[clamp(0.45rem,1vw,0.65rem)] py-1 text-[var(--fs-2xs)] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-110"
+                    onClick={() => handleChangeMatchRules('team4v4')}
+                    className={
+                      matchRules === 'team4v4'
+                        ? 'cursor-pointer rounded-xl border border-sky-200/80 bg-sky-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.5)]'
+                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
+                    }
                   >
-                    <span>Daily</span>
-                    {dailyStatus.canClaim && (
-                      <span className="h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
-                    )}
+                    4v4 Team
                   </button>
                 </div>
-                <span className="hidden text-[var(--fs-2xs)] font-bold text-cyan-200/80 sm:inline">
-                  {getSkinById(profile.selectedSkinId).name}
-                </span>
-              </div>
 
-              {lobbyTab === 'paint' ? (
-                <div className="grid grid-cols-6 gap-[clamp(0.3rem,0.8vw,0.5rem)]">
-                  {KART_SKINS.map((skin) => {
-                    const selected = profile.selectedSkinId === skin.id;
-                    return (
-                      <button
-                        key={skin.id}
-                        type="button"
-                        onClick={() => handleSelectSkin(skin)}
-                        title={skin.name}
-                        aria-label={`Select ${skin.name}`}
-                        className={
-                          selected
-                            ? 'relative h-[clamp(1.5rem,3.4vmin,1.85rem)] w-[clamp(1.5rem,3.4vmin,1.85rem)] cursor-pointer overflow-hidden rounded-lg border-2 border-white ring-2 ring-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.65)] transition scale-105'
-                            : 'relative h-[clamp(1.5rem,3.4vmin,1.85rem)] w-[clamp(1.5rem,3.4vmin,1.85rem)] cursor-pointer overflow-hidden rounded-lg border border-white/30 opacity-85 transition hover:opacity-100 hover:scale-105'
-                        }
-                        style={{ backgroundColor: skin.cssBody }}
-                      >
-                        <span
-                          className="absolute right-0 bottom-0 left-0 h-1.5"
-                          style={{ backgroundColor: skin.cssAccent }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="grid grid-cols-4 gap-1.5">
-                  {DRIVER_TOPPERS.map((topper) => {
-                    const active = profile.selectedTopperId === topper.id;
-                    return (
-                      <button
-                        key={topper.id}
-                        type="button"
-                        onClick={() => handleSelectTopper(topper.id)}
-                        className={
-                          active
-                            ? 'touch-target-min flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-cyan-300 bg-cyan-400/25 px-2 py-1 text-[var(--fs-2xs)] font-bold text-cyan-100 shadow'
-                            : 'touch-target-min flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[var(--fs-2xs)] font-bold text-white/75 transition hover:bg-white/15'
-                        }
-                      >
-                        <TopperIcon id={topper.id} className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">{topper.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                <p className="text-center text-[11px] font-semibold leading-snug text-slate-200">
+                  {modeDesc}
+                </p>
 
-            {/* Bottom-Center: Wide Mode Selector + Friends Room Code Card */}
-            <div className="pointer-events-auto order-last flex w-[clamp(16rem,36vw,32rem)] max-w-full flex-1 flex-col gap-1.5 rounded-[var(--ui-radius)] border border-white/30 bg-slate-950/80 p-[var(--ui-pad)] shadow-[0_12px_36px_rgba(2,6,23,0.7)] backdrop-blur-xl sm:order-none">
-              <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => handleChangeMatchRules('deathmatch')}
-                  className={
-                    matchRules === 'deathmatch'
-                      ? 'touch-target-min cursor-pointer rounded-xl bg-cyan-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.55)] transition'
-                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
-                  }
+                  onClick={handlePlay}
+                  className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 py-3 text-slate-950 shadow-[0_10px_28px_rgba(251,191,36,0.5)] transition hover:brightness-110 active:scale-[0.98]"
                 >
-                  Deathmatch
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeMatchRules('elimination')}
-                  className={
-                    matchRules === 'elimination'
-                      ? 'touch-target-min cursor-pointer rounded-xl bg-rose-500 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.55)] transition'
-                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
-                  }
-                >
-                  Elimination
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeMatchRules('grandprix')}
-                  className={
-                    matchRules === 'grandprix'
-                      ? 'touch-target-min cursor-pointer rounded-xl bg-amber-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.55)] transition'
-                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
-                  }
-                >
-                  Grand Prix
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeMatchRules('team4v4')}
-                  className={
-                    matchRules === 'team4v4'
-                      ? 'touch-target-min cursor-pointer rounded-xl bg-sky-400 px-1.5 py-1.5 text-[var(--fs-2xs)] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.55)] transition'
-                      : 'touch-target-min cursor-pointer rounded-xl bg-white/8 px-1.5 py-1.5 text-[var(--fs-2xs)] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/15'
-                  }
-                >
-                  4v4 Team
+                  <span className="text-base font-black tracking-widest uppercase">PLAY</span>
+                  <span className="text-[9px] font-extrabold tracking-widest uppercase opacity-80">
+                    Auto-fills in 8s
+                  </span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleOpenFriends}
-                className="touch-target-min flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-cyan-300/60 bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-cyan-500/25 py-1.5 text-[var(--fs-xs)] font-black tracking-widest text-cyan-100 uppercase shadow transition hover:border-cyan-300 hover:bg-cyan-500/35"
-              >
-                <WifiIcon className="h-3.5 w-3.5 text-cyan-300" />
-                <span>
-                  {gameMode === 'private' && roomCode
-                    ? `Room Code: ${roomCode}`
-                    : 'Play With Friends · Room Code'}
-                </span>
-              </button>
             </div>
 
-            {/* Bottom-Right: Bold PLAY CTA */}
-            <div className="pointer-events-auto flex items-end">
-              <button
-                type="button"
-                onClick={handlePlay}
-                className="touch-target-min flex cursor-pointer flex-col items-center justify-center rounded-[var(--ui-radius)] border-2 border-amber-100/85 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 px-[clamp(1.35rem,3vw,2.35rem)] py-[clamp(0.65rem,1.5dvh,1.05rem)] text-slate-950 shadow-[0_8px_28px_rgba(251,191,36,0.45)] transition hover:brightness-110 active:scale-95"
-              >
-                <span className="text-[clamp(0.95rem,1.9vw,1.2rem)] font-black tracking-widest uppercase">
-                  PLAY
-                </span>
-                <span className="text-[var(--fs-2xs)] font-extrabold tracking-widest uppercase opacity-75">
-                  {matchRules === 'team4v4'
-                    ? '4v4 Team'
-                    : matchRules === 'elimination'
-                      ? 'Elimination'
-                      : matchRules === 'grandprix'
-                        ? 'Grand Prix'
-                        : 'Deathmatch'}
-                </span>
-              </button>
+            {/* Bottom-Left Live Kart Stats Card (Desktop & Landscape) */}
+            <div className="landscape-hide-meta hidden items-end justify-between md:flex">
+              <div className="pointer-events-auto flex w-56 flex-col gap-2 rounded-2xl border border-white/15 bg-slate-950/70 p-3 text-white shadow-xl backdrop-blur-md">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black tracking-wide text-cyan-200 uppercase">
+                    {vehicleSpec.name}
+                  </span>
+                  <span className="font-mono text-[9px] font-bold text-slate-400 uppercase">
+                    LV {profile.upgrades.speed}/{profile.upgrades.boost}/{profile.upgrades.armor}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1.5 text-[9px] font-bold uppercase">
+                  <div className="flex items-center gap-2">
+                    <GaugeIcon className="h-3 w-3 shrink-0 text-cyan-300" />
+                    <span className="w-10 text-slate-300">Speed</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
+                      <div
+                        className="h-full rounded-full bg-cyan-400 transition-all duration-300"
+                        style={{ width: `${speedPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <FlameIcon className="h-3 w-3 shrink-0 text-amber-300" />
+                    <span className="w-10 text-slate-300">Boost</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
+                      <div
+                        className="h-full rounded-full bg-amber-400 transition-all duration-300"
+                        style={{ width: `${boostPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <ShieldIcon className="h-3 w-3 shrink-0 text-emerald-300" />
+                    <span className="w-10 text-slate-300">Armor</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
+                      <div
+                        className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                        style={{ width: `${armorPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <span className="rounded-full border border-white/15 bg-slate-950/60 px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-300 uppercase backdrop-blur-sm">
+                Drag to inspect kart
+              </span>
+            </div>
+
+            {/* Portrait Mobile (< 768px): Clean Compact 2-Row Bottom Dock */}
+            <div className="pointer-events-auto flex w-full flex-col gap-1.5 md:hidden">
+              <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/15 bg-slate-950/80 p-1.5 text-white shadow-xl backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setGarageTab('vehicles')}
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/8 py-1 text-[9px] font-black uppercase"
+                >
+                  <KartMiniIcon className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>Garage</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLeaderboard(true)}
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/8 py-1 text-[9px] font-black uppercase"
+                >
+                  <TrophyIcon className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Rank</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGarageTab('store')}
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-300/35 bg-amber-500/15 py-1 text-[9px] font-black text-amber-200 uppercase"
+                >
+                  <StoreIcon className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Store</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDailyModal(true)}
+                  className="touch-target-min relative flex flex-col items-center justify-center gap-0.5 rounded-xl border border-emerald-300/35 bg-emerald-500/15 py-1 text-[9px] font-black text-emerald-200 uppercase"
+                >
+                  <CoinIcon className="h-3.5 w-3.5" />
+                  <span>Daily</span>
+                  {dailyStatus.canClaim && (
+                    <span className="absolute top-1 right-1 h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenFriends}
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl border border-cyan-300/35 bg-cyan-500/15 py-1 text-[9px] font-black text-cyan-100 uppercase"
+                >
+                  <WifiIcon className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Invite'}</span>
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-950/80 p-2 shadow-xl backdrop-blur-md">
+                <div className="grid grid-cols-4 gap-1">
+                  {(['deathmatch', 'elimination', 'grandprix', 'team4v4'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => handleChangeMatchRules(m)}
+                      className={
+                        matchRules === m
+                          ? 'touch-target-min truncate rounded-lg bg-cyan-400 px-1 py-1 text-[9px] font-black text-slate-950 uppercase'
+                          : 'touch-target-min truncate rounded-lg bg-white/8 px-1 py-1 text-[9px] font-bold text-white/75 uppercase'
+                      }
+                    >
+                      {m === 'team4v4' ? '4v4' : m === 'grandprix' ? 'GP' : m === 'elimination' ? 'Elim' : 'DM'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePlay}
+                  className="touch-target-min flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 py-2.5 text-slate-950 shadow-lg active:scale-95"
+                >
+                  <span className="text-sm font-black tracking-widest uppercase">PLAY</span>
+                  <span className="text-[9px] font-extrabold uppercase opacity-80">· Auto-fills in 8s</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
       {screen === 'playing' && (
         <>
+          {/* Minimal 2-second Kill-Cam Banner */}
+          {killCamName && !matchOver && (
+            <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full border border-rose-400/75 bg-slate-950/90 px-4 py-1 text-xs font-black tracking-widest text-rose-200 uppercase shadow-2xl backdrop-blur-md">
+              KO&apos;D BY {killCamName}
+            </div>
+          )}
+
+          {/* Dismissible 3-second First-Match Control Strip */}
+          {showCtrlHint && !matchOver && (
+            <button
+              type="button"
+              onClick={() => setShowCtrlHint(false)}
+              className="fixed top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full border border-cyan-300/60 bg-slate-950/90 px-4 py-1.5 text-[10px] font-black tracking-wider text-cyan-100 uppercase shadow-2xl backdrop-blur-md"
+            >
+              {isTouchDevice
+                ? 'Left Joystick: Steer/Drive · Right: Fire/Boost'
+                : 'WASD / Arrows: Drive · Click / F / Space: Fire & Drift'}
+            </button>
+          )}
           {/* Top-Left Cluster: ALIVE pill + Online signal + Mode badge + Mute button */}
           <div
             className="fixed top-2.5 left-2.5 z-20 flex flex-col items-start gap-1.5 sm:top-3.5 sm:left-3.5"
@@ -1362,13 +1840,38 @@ export function App() {
                   <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
                 )}
               </button>
+              <VoiceChatControl
+                snapshot={voiceSnapshot}
+                onToggleMic={() => void voiceChatRef.current?.toggleMic()}
+                onToggleDeafen={() => voiceChatRef.current?.toggleDeafen()}
+                onToggleMutePeer={(peerId) => voiceChatRef.current?.toggleMutePeer(peerId)}
+                onReportPeer={(peerId) => voiceChatRef.current?.reportPeer(peerId)}
+              />
             </div>
-            <div className="pointer-events-none hidden items-center gap-1 rounded-lg border border-white/20 bg-slate-900/70 px-2 py-0.5 text-[9px] font-black tracking-[0.14em] text-sky-200 uppercase shadow backdrop-blur-md sm:flex">
-              <span>{matchRules === 'elimination' ? 'ELIMINATION MODE' : 'DEATHMATCH'}</span>
-              <span className="text-white/30">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !weatherAuto;
+                setWeatherAuto(next);
+                controllerRef.current?.setWeatherAutoCycle(next);
+              }}
+              title="Toggle Auto Weather Cycle"
+              className="hidden cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-slate-900/75 px-2 py-0.5 text-[9px] font-black tracking-[0.12em] text-sky-200 uppercase shadow backdrop-blur-md transition hover:border-cyan-300/60 sm:flex"
+            >
               <WeatherIcon type={activeWeather} className="h-3 w-3 text-cyan-200" />
-              <span>{activeWeather === 'EVENING' ? 'SUNSET' : activeWeather === 'WINTER' ? 'SNOW' : activeWeather}</span>
-            </div>
+              <span>
+                {activeWeather === 'EVENING'
+                  ? 'SUNSET'
+                  : activeWeather === 'RAIN'
+                    ? 'RAIN MIST'
+                    : activeWeather === 'MORNING'
+                      ? 'CLEAR DAY'
+                      : activeWeather}
+              </span>
+              <span className="rounded bg-white/10 px-1 text-[8px] text-amber-200">
+                {weatherAuto ? 'AUTO' : 'LOCK'}
+              </span>
+            </button>
 
             {/* Subtle Kill Feed (desktop/tablet only) */}
             {killFeed.length > 0 && (
@@ -1627,13 +2130,13 @@ export function App() {
                           {getWeaponDisplayName(weapon.type)}
                         </span>
                         <span className="font-mono text-[10px] font-bold text-cyan-200">
-                          AMMO: {weapon.ammo}/{weapon.maxAmmo}
+                          {weapon.ammo < 0 ? 'AMMO: INF' : `AMMO: ${weapon.ammo}/${weapon.maxAmmo}`}
                         </span>
                       </div>
                     </div>
                   ) : shieldTimer > 0 ? (
                     <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-cyan-300/85 bg-cyan-950/65 px-2.5 py-1.5 shadow-[0_0_16px_rgba(34,211,238,0.35)]">
-                      <WeaponIcon type="shield" className="h-7 w-7 shrink-0" />
+                      <WeaponIcon type="ice" className="h-7 w-7 shrink-0" />
                       <div className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="truncate text-[10px] font-black tracking-wider text-cyan-100 uppercase">
                           SHIELD ACTIVE
@@ -1678,35 +2181,20 @@ export function App() {
           {/* Mobile Touch Controls (Circular Translucent Glass Multi-Touch Layout) */}
           {isTouchDevice && !matchOver && alive && (
             <>
-              {/* Bottom-Left: Two large fluid circular chevron steering buttons */}
+              {/* Bottom-Left: Smooth Round Virtual Analog Joystick */}
               <div
-                className="fixed bottom-[clamp(0.65rem,2dvh,1.15rem)] left-[clamp(0.65rem,2vw,1.25rem)] z-20 flex items-center gap-[clamp(0.65rem,1.8vw,1rem)] touch-none"
-                style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)' }}
+                className="fixed bottom-[clamp(0.65rem,2dvh,1.15rem)] left-[clamp(0.65rem,2vw,1.25rem)] z-20 touch-none"
+                style={{
+                  paddingBottom: 'env(safe-area-inset-bottom)',
+                  paddingLeft: 'env(safe-area-inset-left)',
+                  touchAction: 'none',
+                }}
               >
-                <button
-                  type="button"
-                  {...bindTouch('left')}
-                  aria-label="Steer Left"
-                  className={
-                    activeTouches.left
-                      ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md'
-                      : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition'
+                <VirtualJoystick
+                  onChange={(steerAxis, throttleAxis) =>
+                    controllerRef.current?.setTouchInput({ steerAxis, throttleAxis })
                   }
-                >
-                  <ChevronLeftIcon className="h-[clamp(1.75rem,4.5vmin,2.25rem)] w-[clamp(1.75rem,4.5vmin,2.25rem)]" />
-                </button>
-                <button
-                  type="button"
-                  {...bindTouch('right')}
-                  aria-label="Steer Right"
-                  className={
-                    activeTouches.right
-                      ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-cyan-300 bg-cyan-500/45 text-white shadow-[0_0_20px_rgba(34,211,238,0.6)] backdrop-blur-md'
-                      : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/65 text-white shadow-xl backdrop-blur-md transition'
-                  }
-                >
-                  <ChevronRightIcon className="h-[clamp(1.75rem,4.5vmin,2.25rem)] w-[clamp(1.75rem,4.5vmin,2.25rem)]" />
-                </button>
+                />
               </div>
 
               {/* Bottom-Right: GAS + BRAKE + AUTO-GAS above, DRIFT bottom-left, large glowing cyan FIRE */}
@@ -1756,21 +2244,27 @@ export function App() {
                     {...bindTouch('drift')}
                     className={
                       activeTouches.drift
-                        ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none items-center justify-center rounded-full border-2 border-sky-200 bg-sky-500/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(56,189,248,0.7)] backdrop-blur-md'
-                        : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none items-center justify-center rounded-full border-2 border-white/50 bg-slate-900/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md'
+                        ? 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-sky-200 bg-sky-500/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-[0_0_18px_rgba(56,189,248,0.7)] backdrop-blur-md'
+                        : 'flex h-[var(--touch-btn-md)] w-[var(--touch-btn-md)] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-white/50 bg-slate-900/70 text-[var(--fs-2xs)] font-black tracking-wider text-white uppercase shadow-xl backdrop-blur-md'
                     }
                   >
-                    DRIFT
+                    <FlameIcon className="h-[clamp(1rem,2.6vmin,1.3rem)] w-[clamp(1rem,2.6vmin,1.3rem)] text-sky-200" />
+                    <span>BOOST</span>
                   </button>
                   <button
                     type="button"
                     {...bindTouch('fire')}
                     className={
                       activeTouches.fire
-                        ? 'flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-100 bg-cyan-400/85 text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.9)] backdrop-blur-md'
-                        : 'flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/95 bg-cyan-500/50 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md'
+                        ? 'relative flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] scale-95 touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-100 bg-cyan-400/85 text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.9)] backdrop-blur-md'
+                        : 'relative flex h-[var(--touch-btn-lg)] w-[var(--touch-btn-lg)] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-2 border-cyan-300/95 bg-cyan-500/50 text-white shadow-[0_0_24px_rgba(34,211,238,0.65)] backdrop-blur-md'
                     }
                   >
+                    {weapon ? (
+                      <span className="absolute -top-2 right-0 rounded-full border border-cyan-200/70 bg-slate-950/90 px-1.5 py-0.5 font-mono text-[9px] font-black text-cyan-200 shadow">
+                        {weapon.ammo < 0 ? 'INF' : `x${weapon.ammo}`}
+                      </span>
+                    ) : null}
                     {weapon ? (
                       <WeaponIcon type={weapon.type} className="h-[clamp(1.5rem,4vmin,2rem)] w-[clamp(1.5rem,4vmin,2rem)]" />
                     ) : (
@@ -1878,13 +2372,45 @@ export function App() {
         />
       )}
 
+      {/* ===================== GLOBAL LEADERBOARD MODAL ===================== */}
+      {showLeaderboard && screen === 'menu' && (
+        <LeaderboardModal
+          profile={profile}
+          onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+
+      {/* ===================== ARMORY & GARAGE MODAL ===================== */}
+      {garageTab && screen === 'menu' && (
+        <GarageModal
+          initialTab={garageTab}
+          profile={profile}
+          onClose={() => setGarageTab(null)}
+          onPurchaseVehicle={handlePurchaseVehicle}
+          onSelectVehicle={handleSelectVehicle}
+          onUpgradeStat={handleUpgradeStat}
+          onSelectTopper={handleSelectTopper}
+          onPurchaseSkin={handlePurchaseSkin}
+          onSelectSkin={handleSelectSkin}
+          onPurchaseTrail={handlePurchaseTrail}
+          onSelectTrail={handleSelectTrail}
+        />
+      )}
+
       {/* ===================== MATCH OVER OVERLAY ===================== */}
+      {screen !== 'playing' && <FunPanel />}
+
       {matchOver && screen === 'playing' && (
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
-          <div className="flex w-80 flex-col items-center gap-4 rounded-3xl border border-white/50 bg-slate-900/90 p-6 text-white shadow-2xl">
+          <div className="flex max-h-[90dvh] w-[min(92vw,22rem)] flex-col items-center gap-3.5 overflow-y-auto rounded-[var(--ui-radius)] border border-white/50 bg-slate-900/90 p-5 text-white shadow-2xl">
             <div className="text-xs font-black tracking-widest text-amber-300 uppercase">
-              Match Over
+              Match Over · {getMapById(activeMapId).name}
             </div>
+            {lastMatchStats?.isNewBest && (
+              <div className="animate-weapon-pop rounded-full border border-amber-300 bg-amber-400/25 px-3 py-0.5 text-[10px] font-black tracking-widest text-amber-200 uppercase">
+                New Personal Best!
+              </div>
+            )}
             <div className="text-center">
               <div className="flex items-center justify-center gap-2 text-2xl font-black">
                 {matchOver.winnerIsPlayer && <TrophyIcon className="h-6 w-6 text-amber-300" />}
@@ -1908,6 +2434,28 @@ export function App() {
                   <CoinIcon className="h-4 w-4" />
                 </span>
               </div>
+              {lastMatchStats && (
+                <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-[10px]">
+                  <div className="flex flex-col">
+                    <span className="text-white/50 uppercase">Kills</span>
+                    <span className="font-mono text-xs font-black text-cyan-200">
+                      {lastMatchStats.kills}
+                    </span>
+                  </div>
+                  <div className="flex flex-col border-x border-white/10">
+                    <span className="text-white/50 uppercase">Deaths</span>
+                    <span className="font-mono text-xs font-black text-rose-300">
+                      {lastMatchStats.deaths}
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-white/50 uppercase">Score</span>
+                    <span className="font-mono text-xs font-black text-amber-300">
+                      {lastMatchStats.score}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex w-full flex-col gap-1.5 rounded-2xl bg-white/5 p-3">
@@ -1949,16 +2497,118 @@ export function App() {
               <button
                 type="button"
                 onClick={handlePlayAgain}
-                className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3 text-sm font-black tracking-wide text-slate-950 shadow-lg transition hover:brightness-110 active:scale-[0.98]"
+                className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3 text-sm font-black tracking-wider text-slate-950 uppercase shadow-lg transition hover:brightness-110 active:scale-[0.98]"
               >
-                Play Again
+                Rematch
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const arenaLabel = getMapById(activeMapId).name;
+                  const modeLabel =
+                    matchRules === 'team4v4'
+                      ? '4v4 Team'
+                      : matchRules === 'elimination'
+                        ? 'Elimination'
+                        : matchRules === 'grandprix'
+                          ? 'Grand Prix'
+                          : 'Deathmatch';
+                  const inviteUrl = roomCode
+                    ? `${window.location.origin}/?room=${roomCode}`
+                    : window.location.origin;
+                  void shareVictoryCard({
+                    playerName: profile.name || 'Racer',
+                    modeLabel,
+                    arenaLabel,
+                    kills: lastMatchStats?.kills ?? 0,
+                    deaths: lastMatchStats?.deaths ?? 0,
+                    score: lastMatchStats?.score ?? 0,
+                    won: matchOver.winnerIsPlayer,
+                    inviteUrl,
+                  }).then((result) => {
+                    setShareToast(
+                      result === 'shared'
+                        ? 'Shared match card'
+                        : 'Card saved & link copied'
+                    );
+                    window.setTimeout(() => setShareToast(null), 2200);
+                  });
+                }}
+                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-cyan-300/60 bg-cyan-500/20 px-4 py-3 text-xs font-black tracking-wider text-cyan-100 uppercase transition hover:bg-cyan-500/30"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" />
+                </svg>
+                <span>Share</span>
               </button>
               <button
                 type="button"
                 onClick={handleReturnToMenu}
-                className="cursor-pointer rounded-2xl border border-white/30 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+                className="cursor-pointer rounded-2xl border border-white/25 bg-white/10 px-3 py-3 text-xs font-bold text-white uppercase transition hover:bg-white/20"
               >
-                Menu
+                Lobby
+              </button>
+            </div>
+            {shareToast && (
+              <div className="text-center text-[11px] font-bold tracking-wide text-emerald-300 uppercase">
+                {shareToast}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== NEW COMBAT VEHICLE UNLOCKED PROMPT ===================== */}
+      {unlockedVehicleBanner && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+          onClick={() => setUnlockedVehicleBanner(null)}
+        >
+          <div
+            className="flex w-[min(92vw,24rem)] flex-col items-center gap-3 rounded-2xl border-2 border-amber-300/80 bg-slate-950/95 p-5 text-center text-white shadow-[0_0_48px_rgba(250,204,21,0.35)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="rounded-full border border-amber-300/60 bg-amber-500/20 px-3 py-0.5 text-[10px] font-black tracking-widest text-amber-200 uppercase">
+              New Combat Vehicle Unlocked
+            </span>
+            <h2 className="text-2xl font-black tracking-wider text-white uppercase">
+              {unlockedVehicleBanner.name}
+            </h2>
+            <p className="text-xs text-slate-300">{unlockedVehicleBanner.subtitle}</p>
+            <div className="grid w-full grid-cols-3 gap-2 text-[11px] font-bold">
+              <div className="rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5">
+                <div className="text-[9px] text-slate-400">SPD</div>
+                <div className="font-mono text-cyan-300">+{unlockedVehicleBanner.speedBonusPct}%</div>
+              </div>
+              <div className="rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5">
+                <div className="text-[9px] text-slate-400">BOOST</div>
+                <div className="font-mono text-amber-300">+{unlockedVehicleBanner.boostBonusPct}%</div>
+              </div>
+              <div className="rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5">
+                <div className="text-[9px] text-slate-400">HULL</div>
+                <div className="font-mono text-emerald-300">+{unlockedVehicleBanner.hullBonus} HP</div>
+              </div>
+            </div>
+            <div className="flex w-full gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleSelectVehicle(unlockedVehicleBanner);
+                  setUnlockedVehicleBanner(null);
+                }}
+                className="flex-1 cursor-pointer rounded-xl bg-amber-400 py-2.5 text-xs font-black tracking-widest text-slate-950 uppercase transition hover:brightness-110"
+              >
+                Equip Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnlockedVehicleBanner(null)}
+                className="cursor-pointer rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold text-white uppercase hover:bg-white/20"
+              >
+                Close
               </button>
             </div>
           </div>

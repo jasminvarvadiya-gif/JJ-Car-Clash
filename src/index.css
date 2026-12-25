@@ -46,27 +46,58 @@ canvas {
   -webkit-touch-callout: none;
 }
 
-/* Force true horizontal landscape layout from the first frame on mobile portrait */
-@media (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
-  #root {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vh;
-    width: 100dvh;
-    height: 100vw;
-    transform: rotate(90deg) translateY(-100%);
-    transform-origin: top left;
-  }
-}
-
 button,
-button * {
+input,
+a {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: none;
+  touch-action: manipulation;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-height: 500px) {
+  :root {
+    --fs-2xs: clamp(0.48rem, 1vw, 0.58rem);
+    --fs-xs: clamp(0.55rem, 1.2vw, 0.66rem);
+    --fs-sm: clamp(0.64rem, 1.4vw, 0.76rem);
+    --ui-gap: clamp(0.22rem, 0.6vw, 0.4rem);
+    --ui-pad: clamp(0.28rem, 0.7vw, 0.45rem);
+    --ui-radius: 0.7rem;
+  }
+  .touch-target-min {
+    min-height: 30px;
+  }
+  .landscape-dock-row {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    gap: 0.4rem !important;
+  }
+  .landscape-dock-left {
+    width: auto !important;
+    max-width: 44vw !important;
+  }
+  .landscape-dock-center {
+    width: auto !important;
+    max-width: 38vw !important;
+    flex: 1 1 auto !important;
+  }
+  .landscape-dock-play {
+    width: auto !important;
+  }
+  .landscape-hide-meta {
+    display: none !important;
+  }
 }
 
 @keyframes floatDamageUp {

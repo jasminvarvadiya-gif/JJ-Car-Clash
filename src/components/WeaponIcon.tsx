@@ -7,82 +7,70 @@ interface WeaponIconProps {
 
 export function WeaponIcon({ type, className = 'h-7 w-7' }: WeaponIconProps) {
   switch (type) {
-    case 'rocket':
+    case 'missile':
       return (
         <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <path d="M24 8C20 8 15 11 12 14L18 20C21 17 24 12 24 8Z" fill="#fdba74" stroke="#f97316" strokeWidth="1.8" strokeLinejoin="round" />
-          <path d="M12 14L7 15L11 19L12 14Z" fill="#fb923c" />
-          <path d="M18 20L17 25L13 21L18 20Z" fill="#fb923c" />
-          <path d="M9 23C6.5 23.5 5 26 5 27C6 27 8.5 25.5 9 23Z" fill="#fef08a" stroke="#f97316" strokeWidth="1.2" />
-          <circle cx="18.5" cy="13.5" r="2.2" fill="#0f172a" stroke="#fff" strokeWidth="1.2" />
+          <path d="M23 9C19 9 14.5 11.5 11.5 14.5L17.5 20.5C20.5 17.5 23 13 23 9Z" fill="#cbd5e1" stroke="#f8fafc" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M11.5 14.5L7 15.5L10.5 19L11.5 14.5Z" fill="#f97316" />
+          <path d="M17.5 20.5L16.5 25L13 21.5L17.5 20.5Z" fill="#f97316" />
+          <path d="M9.5 22.5C7 23 5.5 25.5 5 27C6.5 26.5 9 25 9.5 22.5Z" fill="#facc15" />
         </svg>
       );
-    case 'homing':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <circle cx="16" cy="16" r="10.5" stroke="#e879f9" strokeWidth="2" strokeDasharray="4 3" />
-          <circle cx="16" cy="16" r="5" stroke="#f5d0fe" strokeWidth="2" />
-          <circle cx="16" cy="16" r="2.2" fill="#e879f9" />
-          <path d="M16 3V7M16 25V29M3 16H7M25 16H29" stroke="#f0abfc" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      );
-    case 'mg':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <rect x="4" y="12" width="18" height="7" rx="2" fill="#fde047" stroke="#ca8a04" strokeWidth="1.6" />
-          <rect x="20" y="13.5" width="8" height="4" rx="1" fill="#fef9c3" stroke="#ca8a04" strokeWidth="1.4" />
-          <path d="M9 19L7.5 26H12L13 19" fill="#f59e0b" stroke="#92400e" strokeWidth="1.4" strokeLinejoin="round" />
-          <rect x="7" y="9" width="5" height="3" rx="1" fill="#fbbf24" />
-        </svg>
-      );
-    case 'emp':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <circle cx="16" cy="16" r="12" stroke="#38bdf8" strokeWidth="1.8" strokeOpacity="0.65" />
-          <circle cx="16" cy="16" r="8" stroke="#67e8f9" strokeWidth="1.8" strokeOpacity="0.85" />
-          <path d="M18 6L10 17H15.5L14 26L22 15H16.5L18 6Z" fill="#e0f2fe" stroke="#06b6d4" strokeWidth="1.4" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'disc':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <circle cx="16" cy="16" r="11" fill="#f97316" stroke="#fef08a" strokeWidth="2.2" />
-          <circle cx="16" cy="16" r="4.5" fill="#431407" stroke="#fde047" strokeWidth="1.6" />
-          <path d="M16 5L18.5 9M27 16L23 18.5M16 27L13.5 23M5 16L9 13.5" stroke="#fff7ed" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      );
-    case 'spread':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <path d="M5 16H14" stroke="#fca5a5" strokeWidth="3.2" strokeLinecap="round" />
-          <circle cx="24" cy="7" r="2.6" fill="#fef08a" stroke="#ef4444" strokeWidth="1.4" />
-          <circle cx="26" cy="16" r="2.8" fill="#fef08a" stroke="#ef4444" strokeWidth="1.4" />
-          <circle cx="24" cy="25" r="2.6" fill="#fef08a" stroke="#ef4444" strokeWidth="1.4" />
-          <circle cx="19" cy="11" r="2.2" fill="#fb7185" />
-          <circle cx="19" cy="21" r="2.2" fill="#fb7185" />
-        </svg>
-      );
-    case 'mine':
-      return (
-        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-          <ellipse cx="16" cy="21" rx="11" ry="5.5" fill="#334155" stroke="#94a3b8" strokeWidth="1.8" />
-          <ellipse cx="16" cy="18.5" rx="7.5" ry="3.2" fill="#475569" />
-          <circle cx="16" cy="14" r="4.2" fill="#ef4444" stroke="#fecaca" strokeWidth="1.5" />
-          <circle cx="16" cy="14" r="1.6" fill="#fef08a" />
-        </svg>
-      );
-    case 'shield':
+    case 'fire':
       return (
         <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
           <path
-            d="M16 4L26 8.5V15.5C26 21.8 21.7 26.8 16 28.5C10.3 26.8 6 21.8 6 15.5V8.5L16 4Z"
-            fill="#06b6d4"
-            fillOpacity="0.45"
-            stroke="#a5f3fc"
-            strokeWidth="2.2"
+            d="M16 4C16 4 9 11 9 18C9 22.5 12.1 26.5 16 26.5C19.9 26.5 23 22.5 23 18C23 14.8 21.3 12 19.5 10C19.2 12.5 17.7 13.8 16.2 13.8C16 10.6 16 4 16 4Z"
+            fill="#f97316"
+            stroke="#fef08a"
+            strokeWidth="1.8"
             strokeLinejoin="round"
           />
-          <path d="M16 9V23M10.5 14.5H21.5" stroke="#ecfeff" strokeWidth="2.4" strokeLinecap="round" />
+          <path
+            d="M16 15C16 15 13 18 13 20.8C13 22.5 14.3 24 16 24C17.7 24 19 22.5 19 20.8C19 18 16 15 16 15Z"
+            fill="#fef08a"
+          />
+        </svg>
+      );
+    case 'water':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M16 4C16 4 7.5 14 7.5 20C7.5 24.7 11.3 28 16 28C20.7 28 24.5 24.7 24.5 20C24.5 14 16 4 16 4Z"
+            fill="#0ea5e9"
+            stroke="#e0f2fe"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M12.5 20C12.5 22 14 23.5 16 23.5" stroke="#e0f2fe" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'thunder':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <circle cx="16" cy="16" r="11.5" stroke="#38bdf8" strokeWidth="1.6" strokeOpacity="0.6" />
+          <path
+            d="M18.5 5L10 17H15.5L13.5 27L22 15H16.5L18.5 5Z"
+            fill="#facc15"
+            stroke="#fef9c3"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'ice':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M16 4V28M5.6 10L26.4 22M26.4 10L5.6 22" stroke="#a5f3fc" strokeWidth="2.2" strokeLinecap="round" />
+          <polygon points="16,10 21,13 21,19 16,22 11,19 11,13" fill="#22d3ee" stroke="#e0f2fe" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'mega':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <circle cx="16" cy="16" r="11" stroke="#ef4444" strokeWidth="2" strokeDasharray="4 2.5" />
+          <path d="M23.5 8.5C18.5 8.5 13 11.5 10 14.5L17.5 22C20.5 19 23.5 13.5 23.5 8.5Z" fill="#ef4444" stroke="#fef08a" strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="18" cy="14" r="2.2" fill="#fef08a" />
         </svg>
       );
   }
@@ -90,21 +78,17 @@ export function WeaponIcon({ type, className = 'h-7 w-7' }: WeaponIconProps) {
 
 export function getWeaponDisplayName(type: WeaponType): string {
   switch (type) {
-    case 'rocket':
-      return 'ROCKET LAUNCHER';
-    case 'homing':
-      return 'HOMING MISSILE';
-    case 'mg':
-      return 'MACHINE GUN';
-    case 'emp':
-      return 'EMP PULSE';
-    case 'disc':
-      return 'ENERGY DISC';
-    case 'spread':
-      return 'SHOTGUN BURST';
-    case 'mine':
-      return 'LAND MINE';
-    case 'shield':
-      return 'ENERGY SHIELD';
+    case 'missile':
+      return 'STANDARD MISSILE';
+    case 'fire':
+      return 'INFERNO BLAST';
+    case 'water':
+      return 'HYDRO SURGE';
+    case 'thunder':
+      return 'STORM ARC';
+    case 'ice':
+      return 'FROST SHARD';
+    case 'mega':
+      return 'MEGA MISSILE';
   }
 }

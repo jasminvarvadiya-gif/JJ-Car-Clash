@@ -28,7 +28,14 @@ import {
 import { EffectsManager } from './effects';
 import { PickupManager, BOOST_PAD_DURATION, HEALTH_HEAL_AMOUNT } from './pickups';
 import {
+  computeKartModifiers,
+  getBoostTrailById,
+  type PlayerUpgradeLevels,
+  type VehicleId,
+} from './garage';
+import {
   WeaponManager,
+  createStarterWeapon,
   findHomingTarget,
   rollRandomWeapon,
   type HitEvent,
@@ -42,6 +49,15 @@ import {
   WeatherSystem,
   type WeatherType,
 } from './weather';
+import {
+  buildMapPropsGroup,
+  disposeMapPropsGroup,
+  getBridgeCeilingY,
+  getMapById,
+  getNextMapId,
+  sampleMapSurfaceHeight,
+  type MapId,
+} from '../maps/maps';
 import type { MatchRules, RoomKartSyncPayload, RoomPlayer } from './roomManager';
 import * as sdk from './sdk';
 import { getSkinById, type KartSkin, type TopperId } from './skins';
@@ -78,6 +94,8 @@ export interface KartOverheadTag {
   maxHp: number;
   isPlayer: boolean;
   team?: TeamId;
+  isRevenge?: boolean;
+  hasCrown?: boolean;
 }
 
 export interface LeaderboardEntry {
@@ -111,6 +129,8 @@ export interface TouchInputState {
   brake: boolean;
   drift: boolean;
   fire: boolean;
+  steerAxis?: number;
+  throttleAxis?: number;
 }
 
 export interface ArenaSceneCallbacks {
@@ -142,6 +162,8 @@ export interface ArenaSceneCallbacks {
     weather: WeatherType;
     blueScore: number;
     redScore: number;
+    killCamName: string | null;
+    mapId: MapId;
   }) => void;
   onLeaderboardChange?: (entries: LeaderboardEntry[]) => void;
   onKillFeedChange?: (items: KillFeedItem[]) => void;
@@ -167,8 +189,12 @@ export interface ArenaSceneController {
   restartMatch: () => void;
   returnToMenu: () => void;
   setGameMode: (mode: 'solo' | 'private') => void;
+  setPrivateBotBackfill: (enabled: boolean) => void;
   setMatchRules: (rules: MatchRules) => void;
   setWeather: (weather: WeatherType) => void;
+  setWeatherAutoCycle: (enabled: boolean) => void;
+  setMapId: (mapId: MapId) => void;
+  getMapId: () => MapId;
   setPaused: (paused: boolean) => void;
   setMuted: (muted: boolean) => void;
   revivePlayer: () => void;
@@ -177,6 +203,7 @@ export interface ArenaSceneController {
   syncRoomPlayers: (players: RoomPlayer[], localRoomPlayerId: string) => void;
   applyRemoteKartState: (state: RoomKartSyncPayload) => void;
   setPlayerAppearance: (name: string, skin: KartSkin, topper: TopperId) => void;
+  setPlayerLoadout: (vehicleId: VehicleId, upgrades: PlayerUpgradeLevels, trailId: string) => void;
   setMenuPreviewVisible: (visible: boolean) => void;
   setLobbyFillCount: (count: number) => void;
   setTouchInput: (input: Partial<TouchInputState>) => void;
@@ -271,26 +298,48 @@ export function createArenaScene(
   // Living Open-World Valley Environment (includes 4 driveable mountain hills & central arch ramp!)
   const valley = new ValleyEnvironment(scene);
 
-  // Dynamic Random Weather System (rain, monsoon, winter/snow, night, morning, sunset)
+  // Auto Weather Cycle (CLEAR_DAY -> SUNSET -> RAIN_MIST) — NIGHT removed
+  const AUTO_WEATHER_SEQUENCE: WeatherType[] = ['MORNING', 'EVENING', 'RAIN'];
+  const AUTO_WEATHER_INTERVAL_SEC = 48;
   const weatherSys = new WeatherSystem(scene, isMobileDevice);
-  let activeWeather: WeatherType = 'WINTER';
+  let activeWeather: WeatherType = 'MORNING';
+  let weatherAutoCycle = true;
+  let weatherCycleElapsed = 0;
+  let weatherCycleIdx = 0;
 
-  const applyWeather = (type: WeatherType) => {
+  // Reusable THREE.Color scratch objects for zero-allocation smooth weather transitions
+  const targetSkyColor = new THREE.Color(WEATHER_PRESETS.MORNING.sky);
+  const targetFogColor = new THREE.Color(WEATHER_PRESETS.MORNING.fog);
+  const targetSunColor = new THREE.Color(WEATHER_PRESETS.MORNING.sunColor);
+  const targetHemiSkyColor = new THREE.Color(WEATHER_PRESETS.MORNING.hemiSky);
+  const targetHemiGroundColor = new THREE.Color(WEATHER_PRESETS.MORNING.hemiGround);
+  const targetRimColor = new THREE.Color(WEATHER_PRESETS.MORNING.rimColor);
+
+  const applyWeather = (type: WeatherType, instant = true) => {
     activeWeather = type;
     weatherSys.setWeather(type);
     const p = WEATHER_PRESETS[type];
 
-    (scene.background as THREE.Color).setHex(p.sky);
-    fog.color.setHex(p.fog);
-    fog.near = p.fogNear;
-    fog.far = p.fogFar;
-    sunLight.color.setHex(p.sunColor);
-    sunLight.intensity = p.sunIntensity;
-    hemiLight.color.setHex(p.hemiSky);
-    hemiLight.groundColor.setHex(p.hemiGround);
-    hemiLight.intensity = p.hemiIntensity;
-    rimLight.color.setHex(p.rimColor);
-    rimLight.intensity = p.rimIntensity;
+    targetSkyColor.setHex(p.sky);
+    targetFogColor.setHex(p.fog);
+    targetSunColor.setHex(p.sunColor);
+    targetHemiSkyColor.setHex(p.hemiSky);
+    targetHemiGroundColor.setHex(p.hemiGround);
+    targetRimColor.setHex(p.rimColor);
+
+    if (instant) {
+      (scene.background as THREE.Color).copy(targetSkyColor);
+      fog.color.copy(targetFogColor);
+      fog.near = p.fogNear;
+      fog.far = p.fogFar;
+      sunLight.color.copy(targetSunColor);
+      sunLight.intensity = p.sunIntensity;
+      hemiLight.color.copy(targetHemiSkyColor);
+      hemiLight.groundColor.copy(targetHemiGroundColor);
+      hemiLight.intensity = p.hemiIntensity;
+      rimLight.color.copy(targetRimColor);
+      rimLight.intensity = p.rimIntensity;
+    }
 
     valley.setWeatherAtmosphere({
       cloudColor: p.cloudColor,
@@ -309,8 +358,48 @@ export function createArenaScene(
   };
 
   const setWeather = (weather: WeatherType) => {
-    applyWeather(weather);
+    weatherAutoCycle = false;
+    applyWeather(weather, false);
   };
+
+  const setWeatherAutoCycle = (enabled: boolean) => {
+    weatherAutoCycle = enabled;
+    if (enabled) {
+      weatherCycleElapsed = 0;
+    }
+  };
+
+  // 4 Distinct 3D Maps (Alpine Circuit, Desert Canyon, Neon City, Glacier Peak)
+  let activeMapId: MapId = 'alpine';
+  let activeMapGroup: THREE.Group | null = null;
+  let activeMapObstacles: ArenaObstacle[] = [...GATE_OBSTACLES];
+
+  const applyMap = (mapId: MapId, applyTheme = true) => {
+    const cfg = getMapById(mapId);
+    activeMapId = cfg.id;
+
+    if (activeMapGroup) {
+      scene.remove(activeMapGroup);
+      disposeMapPropsGroup(activeMapGroup);
+      activeMapGroup = null;
+    }
+    scene.remove(crownMesh);
+    crownGeo.dispose();
+    crownMat.dispose();
+
+    activeMapGroup = buildMapPropsGroup(cfg, getTerrainHeight);
+    scene.add(activeMapGroup);
+    activeMapObstacles = [...GATE_OBSTACLES, ...cfg.obstacles];
+
+    if (applyTheme && !inMenu) {
+      applyWeather(cfg.weather, true);
+    }
+  };
+
+  const setMapId = (mapId: MapId) => {
+    applyMap(mapId, !inMenu);
+  };
+  const getMapId = (): MapId => activeMapId;
 
   // Phase 2 & 3 systems
   const effects = new EffectsManager(scene);
@@ -423,11 +512,13 @@ export function createArenaScene(
     }
   };
 
-  const getWeatherForMode = (rules: MatchRules): WeatherType => {
-    if (rules === 'elimination') return 'EVENING';
-    if (rules === 'grandprix') return 'MORNING';
-    if (rules === 'team4v4') return 'NIGHT';
-    return 'WINTER';
+  // 3 Rotating Arena Themes (auto-rotates between matches; Lobby stays CLEAR_DAY)
+  const ARENA_THEMES: WeatherType[] = ['MORNING', 'EVENING', 'NIGHT'];
+  let arenaThemeIdx = 0;
+
+  const getWeatherForMode = (_rules: MatchRules): WeatherType => {
+    const theme = ARENA_THEMES[arenaThemeIdx % ARENA_THEMES.length];
+    return theme;
   };
 
   const setMatchRules = (rules: MatchRules) => {
@@ -455,8 +546,37 @@ export function createArenaScene(
   let boostTrailTimer = 0;
   let empSparkTimer = 0;
   let collisionThudTimer = 0;
-  let lastHomingTargetId: string | null = null;
   let prevPlayerBoostTimer = 0;
+  let lockedTarget: KartEntity | null = null;
+  let lockFrameCounter = 0;
+  let fovKick = 0;
+  let killCamTimer = 0;
+  let killCamTargetId: string | null = null;
+  let killCamKillerName: string | null = null;
+
+  // Revenge target tracking (15s after respawn)
+  let revengeTargetId: string | null = null;
+  let revengeTimer = 0;
+
+  // Mid-match Golden Crown Mini-Event (reusable single low-poly mesh)
+  const crownGeo = new THREE.OctahedronGeometry(0.62, 0);
+  const crownMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const crownMesh = new THREE.Mesh(crownGeo, crownMat);
+  crownMesh.visible = false;
+  scene.add(crownMesh);
+  let crownActive = false;
+  let crownTimer = 0;
+  let crownSpawnedThisMatch = false;
+  let crownHolderId: string | null = null;
+  let crownX = 0;
+  let crownY = 5.6;
+  let crownZ = 0;
+  let playerLoadout = {
+    speedMult: 1,
+    boostDurationMult: 1,
+    maxHp: MAX_HP,
+    trailColors: getBoostTrailById('default').colors,
+  };
   const kartGrassPatch = new Map<string, string | null>();
   const projVec = new THREE.Vector3();
 
@@ -489,13 +609,13 @@ export function createArenaScene(
   const toHexString = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
   const getWeaponVerb = (weapon: WeaponType): string => {
-    if (weapon === 'rocket') return 'blasted';
-    if (weapon === 'mine') return 'mined';
-    if (weapon === 'homing') return 'locked & blasted';
-    if (weapon === 'emp') return 'zapped';
-    if (weapon === 'disc') return 'sliced';
-    if (weapon === 'spread') return 'peppered';
-    return 'shredded';
+    if (weapon === 'missile') return 'blasted';
+    if (weapon === 'fire') return 'scorched';
+    if (weapon === 'water') return 'soaked';
+    if (weapon === 'thunder') return 'shocked';
+    if (weapon === 'ice') return 'shattered';
+    if (weapon === 'mega') return 'obliterated';
+    return 'eliminated';
   };
 
   // Track all karts in the scene (scaled spawns for 160x160 valley)
@@ -644,10 +764,15 @@ export function createArenaScene(
       }
       botManager.setBackfillEnabled(true);
     } else {
-      // Private Friend Room: strictly ZERO AI bots!
+      // Private Friend Room: default zero AI bots unless host enables Fill with Bots
       botManager.setBackfillEnabled(false);
     }
     emitLeaderboard();
+  };
+
+  const setPrivateBotBackfill = (enabled: boolean) => {
+    if (gameMode !== 'private') return;
+    botManager.setBackfillEnabled(enabled);
   };
 
   const syncRoomPlayers = (players: RoomPlayer[], localRoomPlayerId: string) => {
@@ -813,7 +938,9 @@ export function createArenaScene(
 
   // Register local real player; BotManager automatically backfills AI bots (MAX_PLAYERS = 6)
   botManager.onPlayerJoin(playerId, initialName, initialSkin.bodyColor, true);
-  applyWeather('WINTER');
+  // Keep Lobby bright & crisp on CLEAR_DAY with Alpine props
+  applyWeather('MORNING', true);
+  applyMap('alpine', false);
   emitLeaderboard();
   callbacks.onKillFeedChange?.([]);
   callbacks.onMatchOver?.(null);
@@ -881,20 +1008,48 @@ export function createArenaScene(
   window.addEventListener('blur', handleBlur);
 
   const getPlayerInput = (): KartInput => {
-    const forward = keys.has('KeyW') || keys.has('ArrowUp') || touchState.gas;
-    const back = keys.has('KeyS') || keys.has('ArrowDown') || touchState.brake;
-    const left = keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left;
-    const right = keys.has('KeyD') || keys.has('ArrowRight') || touchState.right;
+    const keyForward = keys.has('KeyW') || keys.has('ArrowUp');
+    const keyBack = keys.has('KeyS') || keys.has('ArrowDown');
+    const keyLeft = keys.has('KeyA') || keys.has('ArrowLeft');
+    const keyRight = keys.has('KeyD') || keys.has('ArrowRight');
+
+    const forward = keyForward || touchState.gas;
+    const back = keyBack || touchState.brake;
+    const left = keyLeft || touchState.left;
+    const right = keyRight || touchState.right;
     const drift =
       keys.has('Space') ||
       keys.has('ShiftLeft') ||
       keys.has('ShiftRight') ||
       touchState.drift;
-    const fire = keys.has('KeyF') || keys.has('KeyE') || mouseFireDown || touchState.fire;
+    const fire =
+      keys.has('KeyF') ||
+      keys.has('KeyE') ||
+      keys.has('Space') ||
+      mouseFireDown ||
+      touchState.fire;
+
+    const digitalSteer = (right ? 1 : 0) - (left ? 1 : 0);
+    const analogSteer = touchState.steerAxis ?? 0;
+    const steer =
+      digitalSteer !== 0
+        ? digitalSteer
+        : Math.abs(analogSteer) > 0.01
+          ? THREE.MathUtils.clamp(analogSteer, -1, 1)
+          : 0;
+
+    const digitalThrottle = (forward ? 1 : 0) - (back ? 1 : 0);
+    const analogThrottle = touchState.throttleAxis ?? 0;
+    const throttle =
+      keyForward || keyBack || touchState.brake
+        ? digitalThrottle
+        : Math.abs(analogThrottle) > 0.01
+          ? THREE.MathUtils.clamp(analogThrottle, -1, 1)
+          : digitalThrottle;
 
     return {
-      throttle: (forward ? 1 : 0) - (back ? 1 : 0),
-      steer: (right ? 1 : 0) - (left ? 1 : 0),
+      throttle,
+      steer,
       drift,
       fire,
     };
@@ -922,8 +1077,18 @@ export function createArenaScene(
     pickups.reset();
     assignTeams();
 
-    // Match-specific 3D atmosphere (Winter Snow, Sunset, Morning, or Night Stadium)
-    applyWeather(getWeatherForMode(matchRules));
+    // Auto-rotate to next distinct 3D Map between matches
+    applyMap(getNextMapId(activeMapId), true);
+    killCamTimer = 0;
+    killCamTargetId = null;
+    killCamKillerName = null;
+    revengeTargetId = null;
+    revengeTimer = 0;
+    crownActive = false;
+    crownTimer = 0;
+    crownSpawnedThisMatch = false;
+    crownHolderId = null;
+    crownMesh.visible = false;
 
     let idx = 0;
     for (const kart of karts.values()) {
@@ -941,12 +1106,13 @@ export function createArenaScene(
       kart.shieldTimer = 0;
       kart.slowTimer = 0;
       kart.visualSlipAngle = 0;
-      kart.hp = MAX_HP;
+      kart.maxHp = kart.isPlayer ? playerLoadout.maxHp : MAX_HP;
+      kart.hp = kart.maxHp;
       kart.kills = 0;
       kart.alive = true;
       kart.respawnTimer = 0;
       kart.invulnTimer = INVULN_DURATION * 0.5;
-      kart.weapon = null;
+      kart.weapon = createStarterWeapon();
       kart.fireCooldown = 0;
       kart.knockVx = 0;
       kart.knockVz = 0;
@@ -987,6 +1153,28 @@ export function createArenaScene(
   };
 
   let lobbyFillCount = 1;
+  let lobbyOrbitAngle = 0.22;
+  let lobbyDragging = false;
+  let lobbyLastX = 0;
+
+  const handleOrbitDown = (e: PointerEvent) => {
+    if (!inMenu) return;
+    lobbyDragging = true;
+    lobbyLastX = e.clientX;
+  };
+  const handleOrbitMove = (e: PointerEvent) => {
+    if (!inMenu || !lobbyDragging) return;
+    const dx = e.clientX - lobbyLastX;
+    lobbyLastX = e.clientX;
+    lobbyOrbitAngle -= dx * 0.008;
+  };
+  const handleOrbitUp = () => {
+    lobbyDragging = false;
+  };
+  renderer.domElement.addEventListener('pointerdown', handleOrbitDown);
+  window.addEventListener('pointermove', handleOrbitMove);
+  window.addEventListener('pointerup', handleOrbitUp);
+  window.addEventListener('pointercancel', handleOrbitUp);
 
   const returnToMenu = () => {
     inMenu = true;
@@ -1017,6 +1205,21 @@ export function createArenaScene(
     setKartTopper(playerKart.rig, topper);
     botManager.updateRealPlayer(playerId, { name: cleanName, color: skin.bodyColor });
     emitLeaderboard();
+  };
+
+  const setPlayerLoadout = (vehicleId: VehicleId, upgrades: PlayerUpgradeLevels, trailId: string) => {
+    const mods = computeKartModifiers(vehicleId, upgrades);
+    const trail = getBoostTrailById(trailId);
+    playerLoadout = {
+      speedMult: mods.speedMult,
+      boostDurationMult: mods.boostDurationMult,
+      maxHp: mods.maxHp,
+      trailColors: trail.colors,
+    };
+    playerKart.maxHp = mods.maxHp;
+    if (inMenu) {
+      playerKart.hp = mods.maxHp;
+    }
   };
 
   const setTouchInput = (partial: Partial<TouchInputState>) => {
@@ -1137,8 +1340,31 @@ export function createArenaScene(
     const isHitStopped = !inMenu && !matchEnded && effects.consumeHitStop(rawDt);
     const dt = isHitStopped ? 0.002 : rawDt;
 
-    // Smooth golden-hour sunset transition during Final 30s OVERDRIVE (when not already Night/Rain/Monsoon)
+    // Automatic Weather Cycle (cycles every ~48s during active match, smooth color/fog/light lerp)
+    if (!inMenu && !matchEnded && weatherAutoCycle) {
+      weatherCycleElapsed += rawDt;
+      if (weatherCycleElapsed >= AUTO_WEATHER_INTERVAL_SEC) {
+        weatherCycleElapsed = 0;
+        weatherCycleIdx = (weatherCycleIdx + 1) % AUTO_WEATHER_SEQUENCE.length;
+        applyWeather(AUTO_WEATHER_SEQUENCE[weatherCycleIdx], false);
+      }
+    }
+
     const wPreset = WEATHER_PRESETS[activeWeather];
+    const wLerp = Math.min(1, rawDt * 0.45);
+    (scene.background as THREE.Color).lerp(targetSkyColor, wLerp);
+    fog.color.lerp(targetFogColor, wLerp);
+    fog.near = THREE.MathUtils.lerp(fog.near, wPreset.fogNear, wLerp);
+    fog.far = THREE.MathUtils.lerp(fog.far, wPreset.fogFar, wLerp);
+    sunLight.color.lerp(targetSunColor, wLerp);
+    sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, wPreset.sunIntensity, wLerp);
+    hemiLight.color.lerp(targetHemiSkyColor, wLerp);
+    hemiLight.groundColor.lerp(targetHemiGroundColor, wLerp);
+    hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, wPreset.hemiIntensity, wLerp);
+    rimLight.color.lerp(targetRimColor, wLerp);
+    rimLight.intensity = THREE.MathUtils.lerp(rimLight.intensity, wPreset.rimIntensity, wLerp);
+
+    // Smooth golden-hour sunset transition during Final 30s OVERDRIVE (when not already Night/Rain/Monsoon)
     const targetSunset = isOverdrive && !wPreset.nightMode && wPreset.rainLevel === 0 ? 1 : 0;
     if (Math.abs(sunsetBlend - targetSunset) > 0.002 && targetSunset === 1) {
       sunsetBlend = THREE.MathUtils.lerp(sunsetBlend, targetSunset, Math.min(1, rawDt * 0.9));
@@ -1176,9 +1402,15 @@ export function createArenaScene(
         matchElapsed += rawDt;
         matchTimeRemaining = Math.max(0, matchTimeRemaining - rawDt);
 
-        // Elimination Mode: Safe Zone shrinks smoothly after 60s to prevent camping
-        if (matchRules === 'elimination' && matchElapsed >= ZONE_START_TIME) {
-          const shrinkT = Math.min(1, (matchElapsed - ZONE_START_TIME) / ZONE_SHRINK_DURATION);
+        // Dynamic Shrinking Safe Zone (Elimination after 60s OR final 45s of any mode)
+        const shouldShrinkZone =
+          (matchRules === 'elimination' && matchElapsed >= ZONE_START_TIME) ||
+          (matchRules !== 'elimination' && matchTimeRemaining <= 45);
+        if (shouldShrinkZone) {
+          const shrinkT =
+            matchRules === 'elimination'
+              ? Math.min(1, (matchElapsed - ZONE_START_TIME) / ZONE_SHRINK_DURATION)
+              : Math.min(1, (45 - matchTimeRemaining) / 45);
           zoneRadius = THREE.MathUtils.lerp(ZONE_MAX_RADIUS, ZONE_MIN_RADIUS, shrinkT);
           zoneMesh.visible = true;
           zoneMesh.scale.set(zoneRadius, 1, zoneRadius);
@@ -1197,8 +1429,8 @@ export function createArenaScene(
                 }
                 if (kart.hp <= 0) {
                   kart.alive = false;
-                  kart.respawnTimer = 9999;
-                  kart.weapon = null;
+                  kart.respawnTimer = matchRules === 'elimination' ? 9999 : RESPAWN_DURATION;
+                  kart.weapon = createStarterWeapon();
                   kart.shieldTimer = 0;
                   kart.rig.root.visible = false;
                   effects.spawnExplosion(kart.x, kart.groundY + 1.25, kart.z, 1.5);
@@ -1211,7 +1443,7 @@ export function createArenaScene(
                     {
                       id: nextKillId++,
                       text: `${kart.name} ELIMINATED! (Zone)`,
-                      weapon: 'emp' as WeaponType,
+                      weapon: 'thunder' as WeaponType,
                       involvesPlayer: kart.isPlayer,
                     },
                     ...killFeed,
@@ -1223,6 +1455,58 @@ export function createArenaScene(
           }
         } else {
           zoneMesh.visible = false;
+        }
+
+        // Revenge target countdown (15s window)
+        if (revengeTimer > 0) {
+          revengeTimer = Math.max(0, revengeTimer - rawDt);
+          if (revengeTimer <= 0) revengeTargetId = null;
+        }
+
+        // Mid-match Golden Crown mini-event (~60s in, lasts 40s)
+        if (!crownSpawnedThisMatch && matchElapsed >= 60 && matchRules !== 'elimination') {
+          crownSpawnedThisMatch = true;
+          crownActive = true;
+          crownTimer = 40;
+          crownHolderId = null;
+          crownX = 0;
+          crownZ = 0;
+          crownY =
+            sampleMapSurfaceHeight(getMapById(activeMapId), 0, 0, 10, getTerrainHeight(0, 0)) + 1.4;
+          crownMesh.visible = true;
+        }
+        if (crownActive) {
+          crownTimer = Math.max(0, crownTimer - rawDt);
+          if (crownTimer <= 0) {
+            crownActive = false;
+            crownHolderId = null;
+            crownMesh.visible = false;
+          } else if (crownHolderId) {
+            const holder = karts.get(crownHolderId);
+            if (holder && holder.alive) {
+              crownMesh.position.set(holder.x, holder.groundY + 3.6 + Math.sin(now * 0.006) * 0.2, holder.z);
+              crownMesh.rotation.y += rawDt * 3.5;
+              if (boostTrailTimer <= 0.015 && (holder.boostTimer > 0 || holder.boostPadTimer > 0)) {
+                effects.spawnBoostTrail(holder.x, holder.groundY, holder.z, holder.heading, [0xfacc15, 0xfef08a, 0xf59e0b]);
+              }
+            } else {
+              crownHolderId = null;
+            }
+          } else {
+            crownMesh.position.set(crownX, crownY + Math.sin(now * 0.005) * 0.35, crownZ);
+            crownMesh.rotation.y += rawDt * 2.5;
+            for (const k of allKarts) {
+              if (!k.alive) continue;
+              if (Math.hypot(k.x - crownX, k.z - crownZ) < 3.0) {
+                crownHolderId = k.id;
+                audio.playPickupChime();
+                if (k.isPlayer) {
+                  emitDamageNumber(k.x, k.groundY + 3.6, k.z, 'CROWN 2X KO', true);
+                }
+                break;
+              }
+            }
+          }
         }
 
         // Trigger Final 30s OVERDRIVE climax (Deathmatch only timer trigger)
@@ -1331,20 +1615,28 @@ export function createArenaScene(
       const spawnEmpSparkThisFrame = empSparkTimer <= 0;
       if (spawnEmpSparkThisFrame) empSparkTimer = 0.09;
 
-      // Immediate hits emitted by instant weapons (e.g. EMP Shockwave)
+      // Immediate hits emitted by instant weapons (e.g. Storm Arc)
       const immediateHits: HitEvent[] = [];
 
-      // Homing Missile lock-on reticle & subtle lock beep when player acquires a new target
-      if (!inMenu && playerKart.alive && playerKart.weapon?.type === 'homing') {
-        const locked = findHomingTarget(playerKart, allKarts);
-        weapons.updateLockReticle(locked, now * 0.001);
-        if (locked && locked.id !== lastHomingTargetId) {
-          audio.playHomingLockBeep();
+      // Throttled forward-cone target lock (recomputed every 3 frames for 60 FPS mobile)
+      if (!inMenu && playerKart.alive) {
+        if (lockFrameCounter++ % 3 === 0) {
+          lockedTarget = findHomingTarget(
+            playerKart,
+            allKarts,
+            55,
+            matchRules === 'team4v4'
+          );
+        } else if (
+          lockedTarget &&
+          (!lockedTarget.alive || lockedTarget.isHidden || lockedTarget.invulnTimer > 0)
+        ) {
+          lockedTarget = null;
         }
-        lastHomingTargetId = locked ? locked.id : null;
+        weapons.updateLockReticle(lockedTarget, now * 0.001);
       } else {
+        lockedTarget = null;
         weapons.updateLockReticle(null, 0);
-        lastHomingTargetId = null;
       }
 
       // Update all karts
@@ -1373,13 +1665,16 @@ export function createArenaScene(
             kart.speed = 0;
             kart.knockVx = 0;
             kart.knockVz = 0;
-            kart.hp = MAX_HP;
+            kart.maxHp = kart.isPlayer ? playerLoadout.maxHp : MAX_HP;
+      kart.hp = kart.maxHp;
             kart.alive = true;
             kart.invulnTimer = INVULN_DURATION;
-            kart.weapon = null;
+            kart.weapon = createStarterWeapon();
             kart.boostPadTimer = 0;
             kart.shieldTimer = 0;
             kart.slowTimer = 0;
+            kart.burnTimer = 0;
+            kart.statusEffect = '';
             kart.isHidden = false;
             kart.revealTimer = 0;
             kart.inWater = false;
@@ -1400,21 +1695,64 @@ export function createArenaScene(
           : botManager.computeBotInput(
               kart.id,
               kart,
-              GATE_OBSTACLES,
+              activeMapObstacles,
               allKarts,
               boxes,
               dt,
               healthBoxes,
               playerKart.kills
             );
+        const wasAirborne = kart.airborne;
+        const prevGround = kart.groundY;
         const hitWallOrGate = updateKartPhysics(
           kart,
           input,
-          GATE_OBSTACLES,
+          activeMapObstacles,
           dt,
-          getTerrainHeight,
-          overdriveSpeedMult
+          (hx, hz) =>
+            sampleMapSurfaceHeight(
+              getMapById(activeMapId),
+              hx,
+              hz,
+              kart.groundY,
+              getTerrainHeight(hx, hz)
+            ),
+          kart.isPlayer ? overdriveSpeedMult * playerLoadout.speedMult : overdriveSpeedMult,
+          kart.isPlayer ? playerLoadout.boostDurationMult : 1
         );
+        // Landing impact + Bridge Ground Slam shockwave!
+        if (wasAirborne && !kart.airborne && prevGround - kart.groundY > 0.2) {
+          effects.spawnSmoke(kart.x, kart.groundY + 0.15, kart.z);
+          if (kart.isPlayer && !inMenu) {
+            effects.triggerShake(0.28);
+            audio.playCollisionThud(0.45);
+          }
+          if (prevGround - kart.groundY > 1.0 && !inMenu) {
+            effects.spawnThunderWave(kart.x, kart.groundY, kart.z, 7.0);
+            for (const other of allKarts) {
+              if (!other.alive || other.id === kart.id || other.invulnTimer > 0) continue;
+              if (matchRules === 'team4v4' && kart.team && other.team && kart.team === other.team) continue;
+              const dx = other.x - kart.x;
+              const dz = other.z - kart.z;
+              const d = Math.hypot(dx, dz);
+              if (d < 7.0 && d > 0.01) {
+                immediateHits.push({
+                  targetId: other.id,
+                  attackerId: kart.id,
+                  damage: 10,
+                  weapon: 'water',
+                  knockX: (dx / d) * 28,
+                  knockZ: (dz / d) * 28,
+                  impactX: other.x,
+                  impactY: other.groundY + 0.9,
+                  impactZ: other.z,
+                  explode: false,
+                  isCrit: false,
+                });
+              }
+            }
+          }
+        }
         if (hitWallOrGate && kart.isPlayer && !inMenu && collisionThudTimer <= 0) {
           collisionThudTimer = 0.25;
           audio.playCollisionThud(0.75);
@@ -1425,17 +1763,27 @@ export function createArenaScene(
         // Speed Boost Pad trigger (controlled ~1.28x burst for 1.8s + whoosh SFX + cyan trail!)
         const hitPad = pickups.checkBoostPad(kart.x, kart.z);
         if (hitPad && kart.boostPadTimer < BOOST_PAD_DURATION - 0.35) {
-          kart.boostPadTimer = BOOST_PAD_DURATION;
-          kart.speed = Math.max(kart.speed, 22.5 * overdriveSpeedMult);
+          kart.boostPadTimer =
+            BOOST_PAD_DURATION * (kart.isPlayer ? playerLoadout.boostDurationMult : 1);
+          kart.speed = Math.max(
+            kart.speed,
+            22.5 * overdriveSpeedMult * (kart.isPlayer ? playerLoadout.speedMult : 1)
+          );
           if (kart.isPlayer && !inMenu) {
             audio.playBoostWhoosh();
             effects.triggerShake(0.2);
           }
         }
 
-        // Glowing cyan trail while on a Speed Boost Pad burst
-        if (spawnBoostTrailThisFrame && kart.boostPadTimer > 0) {
-          effects.spawnBoostTrail(kart.x, kart.groundY, kart.z, kart.heading);
+        // Glowing trail while on a Speed Boost Pad or Drift Boost burst
+        if (spawnBoostTrailThisFrame && (kart.boostPadTimer > 0 || kart.boostTimer > 0)) {
+          effects.spawnBoostTrail(
+            kart.x,
+            kart.groundY,
+            kart.z,
+            kart.heading,
+            kart.isPlayer ? playerLoadout.trailColors : undefined
+          );
         }
 
         // Tiny electric spark particles while EMP-slowed
@@ -1490,8 +1838,8 @@ export function createArenaScene(
           }
         }
 
-        // Mystery Box pickup (only if weapon slot is empty)
-        if (!kart.weapon) {
+        // Weapon Crate pickup (upgrade whenever holding starter Standard Missile or empty)
+        if (!kart.weapon || kart.weapon.type === 'missile') {
           const picked = pickups.tryCollect(kart.x, kart.z);
           if (picked) {
             kart.weapon = rollRandomWeapon();
@@ -1507,29 +1855,63 @@ export function createArenaScene(
         if (input.fire && kart.weapon && !inMenu) {
           const firedType = kart.weapon.type;
           const spread = kart.isBot ? (Math.random() - 0.5) * 0.16 : 0;
-          const didFire = weapons.tryFire(kart, spread, allKarts, (empHits) => {
-            immediateHits.push(...empHits);
-          });
+          const didFire = weapons.tryFire(
+            kart,
+            spread,
+            allKarts,
+            (thunderHits) => {
+              immediateHits.push(...thunderHits);
+            },
+            kart.isPlayer ? lockedTarget?.id : undefined
+          );
           if (didFire) {
-            if (firedType !== 'shield') {
-              kart.revealTimer = 1.5;
+            kart.revealTimer = 1.5;
+            if (kart.isPlayer) {
+              if (firedType === 'mega') fovKick = Math.max(fovKick, 5.5);
+              else if (firedType === 'fire' || firedType === 'thunder') {
+                fovKick = Math.max(fovKick, 3.5);
+              }
             }
             const distToP = Math.hypot(kart.x - playerKart.x, kart.z - playerKart.z);
-            if (kart.isPlayer || distToP < 28) {
-              if (firedType === 'rocket') audio.playRocketLaunch();
-              else if (firedType === 'mg') audio.playMgShot();
-              else if (firedType === 'mine' && kart.isPlayer) audio.playMineDrop();
-              else if (firedType === 'shield') audio.playShieldActivate();
-              else if (firedType === 'homing') audio.playHomingLaunch();
-              else if (firedType === 'emp') {
-                audio.playEmpZap();
+            if (kart.isPlayer || distToP < 32) {
+              if (firedType === 'missile') audio.playRocketLaunch();
+              else if (firedType === 'fire') audio.playFireRoar();
+              else if (firedType === 'water') audio.playWaterSplash();
+              else if (firedType === 'ice') audio.playIceShatter();
+              else if (firedType === 'thunder') {
+                audio.playThunderCrack();
                 if (kart.isPlayer || distToP < 18) effects.triggerShake(0.55);
-              } else if (firedType === 'disc') audio.playDiscLaunch();
-              else if (firedType === 'spread') audio.playShotgunBlast();
+              } else if (firedType === 'mega') {
+                audio.playRocketLaunch();
+                if (kart.isPlayer || distToP < 24) effects.triggerShake(0.45);
+              }
             }
             if (kart.isPlayer) {
               network.sendFireEvent(firedType, kart.x, kart.z, kart.heading);
             }
+          }
+        }
+
+        // Fire DoT burn ticks on karts hit by Inferno Blast
+        if (kart.burnTimer && kart.burnTimer > 0 && kart.alive) {
+          kart.burnTimer = Math.max(0, kart.burnTimer - dt);
+          kart.burnTickAccum = (kart.burnTickAccum ?? 0) + dt;
+          if (kart.burnTickAccum >= 0.8) {
+            kart.burnTickAccum = 0;
+            effects.spawnFireTrail(kart.x, kart.groundY + 1.1, kart.z);
+            immediateHits.push({
+              targetId: kart.id,
+              attackerId: kart.burnOwnerId || kart.id,
+              damage: 4,
+              weapon: 'fire',
+              knockX: 0,
+              knockZ: 0,
+              impactX: kart.x,
+              impactY: kart.groundY + 1.1,
+              impactZ: kart.z,
+              explode: false,
+              isCrit: false,
+            });
           }
         }
 
@@ -1592,7 +1974,7 @@ export function createArenaScene(
       resolveKartCollisions(allKarts);
 
       // STRICT DAMAGE RULE: HP only decreases here from weapon attacks
-      const projectileHits = weapons.update(dt, allKarts, GATE_OBSTACLES, (bounce) => {
+      const projectileHits = weapons.update(dt, allKarts, activeMapObstacles, (bounce) => {
         const dist = Math.hypot(bounce.x - playerKart.x, bounce.z - playerKart.z);
         if (dist < 48 && !inMenu) {
           audio.playDiscBounce(Math.max(0.18, 1 - dist / 48));
@@ -1638,20 +2020,77 @@ export function createArenaScene(
           continue;
         }
 
+        // Elemental Combo Reactions (SHOCK CHAIN / STEAM BLAST / FLAME BOOST)
+        const prevStatus = target.statusEffect;
+        if (prevStatus === 'soaked' && hit.weapon === 'thunder') {
+          emitDamageNumber(target.x, target.groundY + 4.1, target.z, 'SHOCK CHAIN', true);
+          for (const nearby of allKarts) {
+            if (!nearby.alive || nearby.id === target.id || nearby.id === hit.attackerId) continue;
+            if (matchRules === 'team4v4' && attacker?.team && nearby.team && attacker.team === nearby.team) continue;
+            if (Math.hypot(nearby.x - target.x, nearby.z - target.z) < 12) {
+              nearby.hp = Math.max(0, nearby.hp - 14);
+              nearby.hitFlashTimer = 0.14;
+              effects.spawnThunderWave(nearby.x, nearby.groundY, nearby.z, 5.5);
+            }
+          }
+        } else if (prevStatus === 'frozen' && hit.weapon === 'fire') {
+          emitDamageNumber(target.x, target.groundY + 4.1, target.z, 'STEAM BLAST', true);
+          effects.spawnSmoke(target.x, target.groundY + 1.2, target.z);
+          target.hp = Math.max(0, target.hp - 10);
+          target.knockVx += hit.knockX * 0.6;
+          target.knockVz += hit.knockZ * 0.6;
+        } else if (
+          hit.weapon === 'fire' &&
+          attacker &&
+          (attacker.boostTimer > 0 || attacker.boostPadTimer > 0)
+        ) {
+          attacker.boostTimer = Math.max(attacker.boostTimer, 0.6);
+          if (attacker.isPlayer) {
+            emitDamageNumber(attacker.x, attacker.groundY + 3.8, attacker.z, 'FLAME BOOST', true);
+          }
+        }
+
+        // Mid-Air Trick bonus when landing a hit while airborne
+        if (attacker?.isPlayer && attacker.airborne && !target.isPlayer) {
+          attacker.boostTimer = Math.max(attacker.boostTimer, 0.5);
+          emitDamageNumber(attacker.x, attacker.groundY + 4.2, attacker.z, 'AIR STRIKE', true);
+        }
+
         target.hp = Math.max(0, target.hp - hit.damage);
+        target.hitFlashTimer = 0.14;
         target.knockVx += hit.knockX;
         target.knockVz += hit.knockZ;
         if (hit.slowDuration) {
           target.slowTimer = Math.max(target.slowTimer, hit.slowDuration);
+          if (hit.weapon === 'water') target.statusEffect = 'soaked';
+          else if (hit.weapon === 'thunder') target.statusEffect = 'shocked';
+          else if (hit.weapon === 'ice') target.statusEffect = 'frozen';
+        }
+        if (hit.burnDuration) {
+          target.burnTimer = Math.max(target.burnTimer ?? 0, hit.burnDuration);
+          target.burnOwnerId = hit.attackerId;
+          target.statusEffect = 'burning';
         }
 
-        // Floating 3D-to-2D Damage Numbers above victim kart
+        // Floating 3D-to-2D Damage + Status Tags
+        const statusLabel =
+          hit.weapon === 'fire'
+            ? ' BURN'
+            : hit.weapon === 'water'
+              ? ' SOAK'
+              : hit.weapon === 'thunder'
+                ? ' SHOCK'
+                : hit.weapon === 'ice'
+                  ? ' FROST'
+                  : hit.weapon === 'mega'
+                    ? ' MEGA'
+                    : '';
         if (hit.isCrit) {
           emitDamageNumber(
             target.x,
             target.groundY + 3.4,
             target.z,
-            `CRIT! -${hit.damage}`,
+            `-${hit.damage}${statusLabel}`,
             true
           );
         } else {
@@ -1659,16 +2098,18 @@ export function createArenaScene(
             target.x,
             target.groundY + 3.0,
             target.z,
-            `-${hit.damage}`,
+            `-${hit.damage}${statusLabel}`,
             false
           );
         }
 
         if (attacker?.isPlayer && !target.isPlayer && !inMenu) {
           audio.playHitMarker();
+          navigator.vibrate?.(25);
         }
         if (target.isPlayer && !inMenu) {
           callbacks.onPlayerDamaged?.(hit.damage);
+          navigator.vibrate?.(25);
         }
 
         // Punchy directional shake + 45ms hit-stop + radial flash on heavy hits/explosions
@@ -1686,7 +2127,10 @@ export function createArenaScene(
           effects.triggerShake(0.32, -hit.knockX, 0.2);
         }
 
-        if (target.hp <= 0) {
+          if (target.hp <= 0) {
+          if (attacker?.isPlayer && !target.isPlayer) {
+            fovKick = Math.max(fovKick, 5.0);
+          }
           target.alive = false;
           target.respawnTimer = matchRules === 'elimination' ? 9999 : RESPAWN_DURATION;
           target.weapon = null;
@@ -1696,10 +2140,17 @@ export function createArenaScene(
           target.rig.root.visible = false;
           effects.spawnExplosion(target.x, target.groundY + 1.25, target.z, 1.5);
 
-          // Reset player kill streak on death & auto-assign Elimination rank + spectator
+          // Reset player kill streak on death, set 15s Revenge Target, trigger 2s Kill-Cam
           if (target.isPlayer) {
             playerKillStreak = 0;
             killStreakTimer = 0;
+            if (attacker && !attacker.isPlayer && attacker.alive) {
+              killCamTimer = 2.0;
+              killCamTargetId = attacker.id;
+              killCamKillerName = attacker.name;
+              revengeTargetId = attacker.id;
+              revengeTimer = 15.0;
+            }
             if (matchRules === 'elimination') {
               const aliveLeft = allKarts.filter((k) => k.alive).length;
               playerRank = aliveLeft + 1;
@@ -1718,8 +2169,22 @@ export function createArenaScene(
             if (!inMenu) audio.playExplosion(vol);
           }
 
+          // Drop Golden Crown if holder is KO'd
+          if (crownHolderId === target.id && crownActive) {
+            crownHolderId = null;
+            crownX = target.x;
+            crownY = target.groundY + 1.4;
+            crownZ = target.z;
+          }
+
           if (attacker && attacker.id !== target.id) {
-            attacker.kills += 1;
+            attacker.kills += crownHolderId === attacker.id && crownActive ? 2 : 1;
+            if (attacker.isPlayer && revengeTargetId === target.id && revengeTimer > 0) {
+              revengeTargetId = null;
+              revengeTimer = 0;
+              emitDamageNumber(target.x, target.groundY + 4.4, target.z, 'PAYBACK +50', true);
+              callbacks.onPlayerKill?.(`${target.name} (PAYBACK +50)`, hit.weapon);
+            }
             if (matchRules === 'team4v4') {
               if (attacker.team === 'blue') blueScore += 1;
               else if (attacker.team === 'red') redScore += 1;
@@ -1735,10 +2200,12 @@ export function createArenaScene(
               if (playerKillStreak >= 2) {
                 const label =
                   playerKillStreak === 2
-                    ? 'DOUBLE KILL!'
+                    ? 'DOUBLE KO'
                     : playerKillStreak === 3
-                      ? 'TRIPLE KILL!'
-                      : 'UNSTOPPABLE!';
+                      ? 'TRIPLE KO'
+                      : 'RAMPAGE';
+                // Short momentum boost pulse on streak eliminations
+                playerKart.boostTimer = Math.max(playerKart.boostTimer, 0.9);
                 if (playerKillStreak >= 3) {
                   sdk.happytime();
                 }
@@ -1817,19 +2284,29 @@ export function createArenaScene(
       }
 
       const count = Math.max(1, lobbyKarts.length);
-      const sway = Math.sin(now * 0.0005) * 0.45;
-      const camX = sway + (count - 1) * 0.45;
-      const camY = playerKart.groundY + 2.95 + (count - 1) * 0.35;
-      const camZ = -26 + 7.4 + (count - 1) * 1.25;
+      const dist = 7.4 + (count - 1) * 1.25;
+      const camX = Math.sin(lobbyOrbitAngle) * (count === 1 ? dist : 1.2) + (count - 1) * 0.45;
+      const camY = playerKart.groundY + 2.8 + (count - 1) * 0.35;
+      const camZ = -26 + Math.cos(lobbyOrbitAngle) * dist;
       camera.position.lerp(desiredCamPos.set(camX, camY, camZ), 1 - Math.exp(-6 * rawDt));
 
       desiredLookAt.set(0, playerKart.groundY + 1.0, -26);
       currentLookAt.lerp(desiredLookAt, 1 - Math.exp(-8 * rawDt));
       camera.lookAt(currentLookAt);
     } else {
-      // Camera follows local player, or automatically spectates an alive kart when eliminated
+      // Camera follows local player, 2s Kill-Cam on elimination, or spectator in Elimination
       let focusKart = playerKart;
-      if (matchRules === 'elimination' && !playerKart.alive) {
+      if (killCamTimer > 0) {
+        killCamTimer = Math.max(0, killCamTimer - rawDt);
+        const killer = killCamTargetId ? karts.get(killCamTargetId) : undefined;
+        if (killer && killer.alive) {
+          focusKart = killer;
+        }
+        if (killCamTimer <= 0) {
+          killCamTargetId = null;
+          killCamKillerName = null;
+        }
+      } else if (matchRules === 'elimination' && !playerKart.alive) {
         const candidate = spectateTargetId ? karts.get(spectateTargetId) : undefined;
         if (candidate && candidate.alive) {
           focusKart = candidate;
@@ -1848,9 +2325,18 @@ export function createArenaScene(
       const fwdX = Math.sin(focusKart.heading);
       const fwdZ = Math.cos(focusKart.heading);
 
+      const ceilingY = getBridgeCeilingY(
+        getMapById(activeMapId),
+        focusKart.x,
+        focusKart.z,
+        focusKart.groundY
+      );
+      const rawCamY = focusKart.groundY + chaseHeight;
+      const safeCamY = ceilingY !== null ? Math.min(rawCamY, ceilingY - 0.65) : rawCamY;
+
       desiredCamPos.set(
         focusKart.x - fwdX * chaseDist,
-        focusKart.groundY + chaseHeight,
+        safeCamY,
         focusKart.z - fwdZ * chaseDist
       );
       const camLerp = 1 - Math.exp(-10.5 * rawDt);
@@ -1867,13 +2353,14 @@ export function createArenaScene(
       currentLookAt.lerp(desiredLookAt, lookLerp);
       camera.lookAt(currentLookAt);
 
+      fovKick = Math.max(0, fovKick - rawDt * 6.5);
       const baseFov = isPortraitView ? 74 : 60;
       const targetFov =
-        focusKart.boostPadTimer > 0
+        (focusKart.boostPadTimer > 0
           ? baseFov + 8
           : focusKart.boostTimer > 0
             ? baseFov + 5
-            : baseFov;
+            : baseFov) + fovKick;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, rawDt * 8));
         camera.updateProjectionMatrix();
@@ -1931,6 +2418,8 @@ export function createArenaScene(
             maxHp: k.maxHp,
             isPlayer: k.isPlayer,
             team: k.team,
+            isRevenge: !k.isPlayer && k.id === revengeTargetId && revengeTimer > 0,
+            hasCrown: crownActive && crownHolderId === k.id,
           });
         }
         callbacks.onOverheadTags(tags);
@@ -1965,6 +2454,8 @@ export function createArenaScene(
         weather: activeWeather,
         blueScore,
         redScore,
+        killCamName: killCamTimer > 0 ? killCamKillerName : null,
+        mapId: activeMapId,
       });
       }
     }
@@ -1987,6 +2478,18 @@ export function createArenaScene(
     renderer.domElement.removeEventListener('mousedown', handleMouseDown);
     renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
     window.removeEventListener('blur', handleBlur);
+    renderer.domElement.removeEventListener('pointerdown', handleOrbitDown);
+    window.removeEventListener('pointermove', handleOrbitMove);
+    window.removeEventListener('pointerup', handleOrbitUp);
+    window.removeEventListener('pointercancel', handleOrbitUp);
+    if (activeMapGroup) {
+      scene.remove(activeMapGroup);
+      disposeMapPropsGroup(activeMapGroup);
+      activeMapGroup = null;
+    }
+    scene.remove(crownMesh);
+    crownGeo.dispose();
+    crownMat.dispose();
 
     weapons.dispose();
     pickups.dispose();
@@ -2018,8 +2521,12 @@ export function createArenaScene(
     restartMatch,
     returnToMenu,
     setGameMode,
+    setPrivateBotBackfill,
     setMatchRules,
     setWeather,
+    setWeatherAutoCycle,
+    setMapId,
+    getMapId,
     setPaused,
     setMuted,
     revivePlayer,
@@ -2028,6 +2535,7 @@ export function createArenaScene(
     syncRoomPlayers,
     applyRemoteKartState,
     setPlayerAppearance,
+    setPlayerLoadout,
     setMenuPreviewVisible,
     setLobbyFillCount,
     setTouchInput,

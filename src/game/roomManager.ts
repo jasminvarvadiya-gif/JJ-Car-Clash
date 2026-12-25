@@ -46,13 +46,13 @@ type RoomMessage =
   | { type: 'roster'; players: Array<Omit<RoomPlayer, 'isLocal' | 'lastSeen'>>; matchRules: MatchRules }
   | { type: 'rules'; matchRules: MatchRules }
   | { type: 'leave'; id: string }
-  | { type: 'start'; matchRules: MatchRules }
+  | { type: 'start'; matchRules: MatchRules; fillBots?: boolean }
   | { type: 'state'; state: RoomKartSyncPayload };
 
 export interface RoomManagerCallbacks {
   onPlayersChange?: (players: RoomPlayer[]) => void;
   onRulesChange?: (rules: MatchRules) => void;
-  onMatchStart?: (rules: MatchRules) => void;
+  onMatchStart?: (rules: MatchRules, fillBots: boolean) => void;
   onRemoteState?: (state: RoomKartSyncPayload) => void;
   onError?: (message: string) => void;
 }
@@ -85,6 +85,10 @@ export class PrivateRoomManager {
 
   public getCode(): string | null {
     return this.code;
+  }
+
+  public getColyseusRoom(): Room | null {
+    return this.colyseusRoom;
   }
 
   public getIsHost(): boolean {
@@ -253,11 +257,11 @@ export class PrivateRoomManager {
         }
       );
 
-      room.onMessage('match_started', (payload: { mode?: string }) => {
+      room.onMessage('match_started', (payload: { mode?: string; fillBots?: boolean }) => {
         const rules: MatchRules = fromServerMode(payload?.mode);
         this.matchRules = rules;
         this.callbacks.onRulesChange?.(rules);
-        this.callbacks.onMatchStart?.(rules);
+        this.callbacks.onMatchStart?.(rules, Boolean(payload?.fillBots));
       });
 
       room.onMessage('error', (payload: { message?: string }) => {
@@ -417,14 +421,15 @@ export class PrivateRoomManager {
     });
   }
 
-  public startMatch(): boolean {
-    if (!this.isHost || this.players.size < 2) return false;
+  public startMatch(fillBots = false): boolean {
+    if (!this.isHost) return false;
+    if (!fillBots && this.players.size < 2) return false;
     if (this.colyseusRoom) {
-      this.colyseusRoom.send('START_MATCH');
+      this.colyseusRoom.send('START_MATCH', { fillBots });
       return true;
     }
-    this.broadcast({ type: 'start', matchRules: this.matchRules });
-    this.callbacks.onMatchStart?.(this.matchRules);
+    this.broadcast({ type: 'start', matchRules: this.matchRules, fillBots });
+    this.callbacks.onMatchStart?.(this.matchRules, fillBots);
     return true;
   }
 
@@ -528,7 +533,7 @@ export class PrivateRoomManager {
       const rules = msg.matchRules ?? this.matchRules;
       this.matchRules = rules;
       this.callbacks.onRulesChange?.(rules);
-      this.callbacks.onMatchStart?.(rules);
+      this.callbacks.onMatchStart?.(rules, Boolean(msg.fillBots));
     } else if (msg.type === 'state') {
       if (msg.state.id !== this.localId) {
         this.callbacks.onRemoteState?.(msg.state);

@@ -270,14 +270,21 @@ export class EffectsManager {
     }
   }
 
-  public spawnBoostTrail(x: number, y: number, z: number, heading: number): void {
+  public spawnBoostTrail(
+    x: number,
+    y: number,
+    z: number,
+    heading: number,
+    colors: number[] = BOOST_TRAIL_COLORS
+  ): void {
     const backX = -Math.sin(heading) * 1.8;
     const backZ = -Math.cos(heading) * 1.8;
     const perpX = Math.cos(heading);
     const perpZ = -Math.sin(heading);
+    const palette = colors.length > 0 ? colors : BOOST_TRAIL_COLORS;
 
     for (const side of [-0.48, 0.48]) {
-      const color = BOOST_TRAIL_COLORS[Math.floor(Math.random() * BOOST_TRAIL_COLORS.length)];
+      const color = palette[Math.floor(Math.random() * palette.length)];
       this.spawnParticle(
         x + backX + perpX * side + (Math.random() - 0.5) * 0.18,
         y + 0.65 + (Math.random() - 0.5) * 0.2,
@@ -670,6 +677,183 @@ export class EffectsManager {
     }
 
     return { shakeX, shakeY };
+  }
+
+  public spawnFireTrail(x: number, y: number, z: number): void {
+    const colors = [0xff5a1f, 0xf97316, 0xfacc15];
+    this.spawnParticle(
+      x + (Math.random() - 0.5) * 0.3,
+      y + (Math.random() - 0.5) * 0.25,
+      z + (Math.random() - 0.5) * 0.3,
+      (Math.random() - 0.5) * 1.4,
+      1.6 + Math.random() * 1.4,
+      (Math.random() - 0.5) * 1.4,
+      colors[Math.floor(Math.random() * colors.length)],
+      0.34,
+      0.5,
+      0.08,
+      -0.8,
+      0.05
+    );
+  }
+
+  public spawnFireBurst(x: number, y: number, z: number): void {
+    const colors = [0xff4500, 0xf97316, 0xfacc15, 0xfef08a];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 5 + Math.random() * 9;
+      this.spawnParticle(
+        x,
+        y,
+        z,
+        Math.cos(ang) * spd,
+        2.5 + Math.random() * 6,
+        Math.sin(ang) * spd,
+        colors[i % colors.length],
+        0.5 + Math.random() * 0.25,
+        0.65,
+        0.05,
+        -6,
+        0.08
+      );
+    }
+    this.spawnShockwaveRing(x, y - 0.5, z, 0xff5a1f, 6.2);
+  }
+
+  public spawnWaterTrail(x: number, y: number, z: number): void {
+    const colors = [0x38bdf8, 0x7dd3fc, 0xe0f2fe];
+    this.spawnParticle(
+      x + (Math.random() - 0.5) * 0.4,
+      y + (Math.random() - 0.5) * 0.25,
+      z + (Math.random() - 0.5) * 0.4,
+      (Math.random() - 0.5) * 2.2,
+      1.2 + Math.random() * 1.6,
+      (Math.random() - 0.5) * 2.2,
+      colors[Math.floor(Math.random() * colors.length)],
+      0.32,
+      0.42,
+      0.08,
+      -9,
+      0.05
+    );
+  }
+
+  public spawnWaterBurst(x: number, y: number, z: number): void {
+    const colors = [0x0284c7, 0x38bdf8, 0xbae6fd, 0xffffff];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const spd = 6 + Math.random() * 8;
+      this.spawnParticle(
+        x,
+        y,
+        z,
+        Math.cos(ang) * spd,
+        3.2 + Math.random() * 5.2,
+        Math.sin(ang) * spd,
+        colors[i % colors.length],
+        0.48 + Math.random() * 0.22,
+        0.52,
+        0.08,
+        -12,
+        0.08
+      );
+    }
+    this.spawnShockwaveRing(x, y - 0.5, z, 0x38bdf8, 6.5);
+  }
+
+  public spawnIceTrail(x: number, y: number, z: number): void {
+    const colors = [0xa5f3fc, 0xe0f2fe, 0x67e8f9];
+    this.spawnParticle(
+      x + (Math.random() - 0.5) * 0.22,
+      y + (Math.random() - 0.5) * 0.2,
+      z + (Math.random() - 0.5) * 0.22,
+      (Math.random() - 0.5) * 0.9,
+      0.3 + Math.random() * 0.5,
+      (Math.random() - 0.5) * 0.9,
+      colors[Math.floor(Math.random() * colors.length)],
+      0.28,
+      0.26,
+      0.03,
+      -2,
+      0.05
+    );
+  }
+
+  public spawnIceShatter(x: number, y: number, z: number): void {
+    const colors = [0x67e8f9, 0xa5f3fc, 0xffffff, 0x22d3ee];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.2;
+      const spd = 5 + Math.random() * 7;
+      this.spawnParticle(
+        x,
+        y,
+        z,
+        Math.cos(ang) * spd,
+        2.2 + Math.random() * 4.5,
+        Math.sin(ang) * spd,
+        colors[i % colors.length],
+        0.42 + Math.random() * 0.2,
+        0.38,
+        0.04,
+        -10,
+        0.08
+      );
+    }
+    this.spawnShockwaveRing(x, y - 0.45, z, 0xa5f3fc, 4.8);
+  }
+
+  public spawnThunderWave(x: number, y: number, z: number, radius = 14.5): void {
+    this.spawnEmpWave(x, y, z, radius);
+    const colors = [0x38bdf8, 0xfef08a, 0xe0f2fe];
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      this.spawnParticle(
+        x + Math.cos(ang) * 2.5,
+        y + 0.9,
+        z + Math.sin(ang) * 2.5,
+        Math.cos(ang) * 14,
+        2 + Math.random() * 4,
+        Math.sin(ang) * 14,
+        colors[i % colors.length],
+        0.3,
+        0.34,
+        0.04,
+        -4,
+        0.1
+      );
+    }
+  }
+
+  public spawnMegaExplosion(x: number, y: number, z: number, radius = 9.5): void {
+    this.spawnExplosion(x, y, z, 1.55);
+    this.spawnShockwaveRing(x, y - 0.5, z, 0xfacc15, radius * 1.15);
+    this.triggerShake(0.65);
+  }
+
+  private spawnShockwaveRing(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    maxScale: number
+  ): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.shockwaveGeo, mat);
+    mesh.position.set(x, y + 0.25, z);
+    mesh.rotation.x = -Math.PI / 2;
+    this.scene.add(mesh);
+    this.shockwaves.push({
+      mesh,
+      age: 0,
+      maxAge: 0.38,
+      maxScale,
+    });
   }
 
   public clear(): void {

@@ -67,7 +67,13 @@ export interface KartEntity {
   boostTimer: number; // seconds remaining of boost
   boostPadTimer: number; // seconds remaining of speed boost pad burst (+45%)
   shieldTimer: number; // seconds remaining of cyan energy bubble shield
-  slowTimer: number; // seconds remaining of EMP slow effect (-40% speed)
+  slowTimer: number; // seconds remaining of EMP/water/ice slow effect
+  burnTimer?: number; // seconds remaining of Inferno Blast burn DoT
+  burnTickAccum?: number;
+  burnOwnerId?: string;
+  statusEffect?: '' | 'burning' | 'soaked' | 'shocked' | 'frozen';
+  statusTimer?: number;
+  hitFlashTimer?: number;
   visualSlipAngle: number;
   wheelSpin: number;
   hp: number;
@@ -481,73 +487,127 @@ export function createKartMesh(options: KartMeshOptions): KartMeshRig {
   homingProp.add(hPod, hTip);
   homingProp.position.set(propMountX, propMountY, 0.15);
 
-  const mgProp = new THREE.Group();
-  const mgBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.22, 0.55),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 })
+  const missileProp = new THREE.Group();
+  const mBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.12, 0.72, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 })
   );
-  const mgBarrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.06, 0.62, 6),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 })
+  mBody.rotation.x = Math.PI / 2;
+  const mTip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.13, 0.28, 8),
+    new THREE.MeshBasicMaterial({ color: 0xf97316 })
   );
-  mgBarrel.rotation.x = Math.PI / 2;
-  mgBarrel.position.z = 0.48;
-  mgProp.add(mgBox, mgBarrel);
-  mgProp.position.set(propMountX, propMountY - 0.1, 0.2);
+  mTip.rotation.x = Math.PI / 2;
+  mTip.position.z = 0.5;
+  missileProp.add(mBody, mTip);
+  missileProp.position.set(propMountX, propMountY, 0.2);
 
-  const empProp = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.32, 0),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })
+  const fireProp = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.28, 0),
+    new THREE.MeshBasicMaterial({ color: 0xff5a1f })
   );
-  empProp.position.set(0, 2.55, -0.8);
+  fireProp.position.set(propMountX, propMountY, 0.2);
 
-  const discProp = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.46, 0.1, 14),
-    new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.9 })
+  const waterProp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
   );
-  discProp.position.set(propMountX, propMountY - 0.08, 0.0);
+  waterProp.position.set(propMountX, propMountY, 0.2);
 
-  const spreadProp = new THREE.Group();
-  const sBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.18, 0.68),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+  const thunderProp = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
   );
-  const sMuzzle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.12, 0.14),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a })
-  );
-  sMuzzle.position.z = 0.38;
-  spreadProp.add(sBase, sMuzzle);
-  spreadProp.position.set(propMountX, propMountY - 0.1, 0.2);
+  thunderProp.position.set(0, 2.5, -0.8);
 
-  const mineProp = new THREE.Group();
-  const mDisk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36, 0.4, 0.14, 10),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+  const iceProp = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28, 0),
+    new THREE.MeshBasicMaterial({ color: 0xa5f3fc })
   );
-  const mLight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 8, 8),
+  iceProp.scale.set(0.75, 0.75, 1.45);
+  iceProp.position.set(propMountX, propMountY, 0.22);
+
+  const megaProp = new THREE.Group();
+  const mgBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.22, 1.05, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.82, roughness: 0.25 })
+  );
+  mgBody.rotation.x = Math.PI / 2;
+  const mgTip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.42, 8),
     new THREE.MeshBasicMaterial({ color: 0xef4444 })
   );
-  mLight.position.y = 0.12;
-  mineProp.add(mDisk, mLight);
-  mineProp.position.set(0, 1.75, -1.25);
+  mgTip.rotation.x = Math.PI / 2;
+  mgTip.position.z = 0.7;
+  megaProp.add(mgBody, mgTip);
+  megaProp.position.set(propMountX, propMountY + 0.05, 0.1);
 
-  const shieldProp = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.28, 1),
-    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 })
-  );
-  shieldProp.position.set(0, 2.45, -0.8);
+  // Brutal Post-Apocalyptic Combat Rig Armor (shared low-poly heavy metal)
+  const armorSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x27272a,
+    roughness: 0.52,
+    metalness: 0.82,
+  });
+  const spikeMat = new THREE.MeshStandardMaterial({
+    color: 0xa1a1aa,
+    roughness: 0.3,
+    metalness: 0.9,
+  });
+  const redVisorMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  // 1. Jagged Front Spiked Ramming Plow
+  const plowBar = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.48, 0.36), armorSteelMat);
+  plowBar.position.set(0, 0.46, 1.88);
+  bodyGroup.add(plowBar);
+  const plowSpikeGeo = new THREE.ConeGeometry(0.11, 0.52, 5);
+  plowSpikeGeo.rotateX(Math.PI / 2);
+  for (let i = -3; i <= 3; i++) {
+    const spike = new THREE.Mesh(plowSpikeGeo, spikeMat);
+    spike.position.set(i * 0.32, 0.46, 2.26);
+    bodyGroup.add(spike);
+  }
+
+  // 2. Dual Vertical Armored Smokestacks
+  const stackGeo = new THREE.CylinderGeometry(0.1, 0.12, 1.55, 6);
+  for (const side of [-0.72, 0.72]) {
+    const stack = new THREE.Mesh(stackGeo, armorSteelMat);
+    stack.position.set(side, 1.48, -0.78);
+    stack.rotation.x = -0.14;
+    bodyGroup.add(stack);
+  }
+
+  // 3. Barred Cockpit Roll-Cage + Glowing Red Visor Slits
+  const cageGeo = new THREE.BoxGeometry(0.08, 0.85, 0.08);
+  for (const sx of [-0.52, 0.52]) {
+    for (const sz of [-0.1, 0.52]) {
+      const bar = new THREE.Mesh(cageGeo, armorSteelMat);
+      bar.position.set(sx, 1.45, sz);
+      bodyGroup.add(bar);
+    }
+  }
+  const cageTop = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.09, 0.7), armorSteelMat);
+  cageTop.position.set(0, 1.86, 0.21);
+  bodyGroup.add(cageTop);
+
+  const visorSlit = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.06), redVisorMat);
+  visorSlit.position.set(0, 1.42, 0.56);
+  bodyGroup.add(visorSlit);
+
+  // 4. Side Armor Blades / Hazard Plating
+  const bladeGeo = new THREE.BoxGeometry(0.14, 0.28, 1.65);
+  for (const side of [-1.18, 1.18]) {
+    const plate = new THREE.Mesh(bladeGeo, armorSteelMat);
+    plate.position.set(side, 0.62, 0.05);
+    bodyGroup.add(plate);
+  }
 
   const weaponProps: Record<WeaponType, THREE.Object3D> = {
-    rocket: rocketProp,
-    homing: homingProp,
-    mg: mgProp,
-    emp: empProp,
-    disc: discProp,
-    spread: spreadProp,
-    mine: mineProp,
-    shield: shieldProp,
+    missile: missileProp,
+    fire: fireProp,
+    water: waterProp,
+    thunder: thunderProp,
+    ice: iceProp,
+    mega: megaProp,
   };
   for (const prop of Object.values(weaponProps)) {
     prop.visible = false;
@@ -728,7 +788,8 @@ export function updateKartPhysics(
   obstacles: ArenaObstacle[],
   dt: number,
   getGroundHeightFn?: (x: number, z: number) => number,
-  speedMult = 1.0
+  speedMult = 1.0,
+  boostDurationMult = 1.0
 ): boolean {
   let collided = false;
   // Strict dt clamp so frame drops never cause speed spikes or over-rotation
@@ -783,7 +844,7 @@ export function updateKartPhysics(
       );
       kart.boostTimer = Math.max(
         kart.boostTimer,
-        BOOST_BASE_DURATION + chargeRatio * BOOST_BONUS_DURATION
+        (BOOST_BASE_DURATION + chargeRatio * BOOST_BONUS_DURATION) * boostDurationMult
       );
       kart.speed = Math.min(
         MAX_FORWARD_SPEED + BOOST_SPEED_BONUS,
@@ -992,11 +1053,10 @@ export function updateKartPhysics(
     const prevGroundY = kart.groundY;
     const prevSpeed = Math.abs(kart.speed);
 
-    // Mini crest launch / airtime hop when flying fast over a hill peak
-    if (!kart.airborne && prevSpeed > 15 && prevGroundY > supportY + 0.16) {
+    // Smooth bridge/ramp drop-off & crest launch airtime
+    if (!kart.airborne && prevGroundY > supportY + 0.35) {
       kart.airborne = true;
-      kart.vy = Math.min(8.5, prevSpeed * 0.24);
-      kart.speed += Math.sign(kart.speed) * 1.2; // crisp crest boost feel
+      kart.vy = prevSpeed > 12 ? Math.min(7.5, prevSpeed * 0.2) : 0;
     }
 
     if (kart.airborne) {
@@ -1170,13 +1230,41 @@ export function syncKartVisuals(kart: KartEntity, dt: number): void {
   for (const [wType, prop] of Object.entries(rig.weaponProps) as Array<[WeaponType, THREE.Object3D]>) {
     prop.visible = wType === heldType;
     if (prop.visible) {
-      if (wType === 'disc') {
-        prop.rotation.y += dt * 10;
-      } else if (wType === 'emp' || wType === 'shield') {
-        prop.rotation.y += dt * 3.5;
+      if (wType === 'fire' || wType === 'ice') {
+        prop.rotation.y += dt * 4.5;
         prop.rotation.x += dt * 2.0;
+      } else if (wType === 'thunder') {
+        prop.rotation.y += dt * 6.0;
+        prop.rotation.z += dt * 3.0;
       }
     }
+  }
+
+  // Grounded elemental status feedback, hit flash & spawn-protection tint (zero extra meshes!)
+  const mat = rig.primaryMat;
+  if (kart.hitFlashTimer && kart.hitFlashTimer > 0) {
+    kart.hitFlashTimer = Math.max(0, kart.hitFlashTimer - dt);
+    mat.emissive.setHex(0xffffff);
+    mat.emissiveIntensity = 0.85;
+  } else if (kart.invulnTimer > 0 && kart.alive) {
+    const pulse = 0.22 + 0.18 * Math.sin(performance.now() * 0.02);
+    mat.emissive.setHex(0xe0f2fe);
+    mat.emissiveIntensity = pulse;
+  } else if (kart.statusEffect === 'burning' && (kart.burnTimer ?? 0) > 0) {
+    mat.emissive.setHex(0xff5a1f);
+    mat.emissiveIntensity = 0.35 + 0.2 * Math.sin(performance.now() * 0.025);
+  } else if (kart.statusEffect === 'frozen' && kart.slowTimer > 0) {
+    mat.emissive.setHex(0x67e8f9);
+    mat.emissiveIntensity = 0.38;
+  } else if (kart.statusEffect === 'shocked' && kart.slowTimer > 0) {
+    mat.emissive.setHex(0xfacc15);
+    mat.emissiveIntensity = Math.random() > 0.5 ? 0.42 : 0.12;
+  } else if (kart.statusEffect === 'soaked' && kart.slowTimer > 0) {
+    mat.emissive.setHex(0x0284c7);
+    mat.emissiveIntensity = 0.28;
+  } else if (mat.emissiveIntensity !== 0) {
+    mat.emissive.setHex(0x000000);
+    mat.emissiveIntensity = 0;
   }
 }
 

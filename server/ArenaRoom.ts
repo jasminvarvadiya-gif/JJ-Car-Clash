@@ -16,6 +16,7 @@ export interface ArenaJoinOptions {
   isPrivate?: boolean;
   roomCode?: string;
   mode?: ServerMatchMode;
+  mapId?: string;
 }
 
 interface StateInputPayload {
@@ -47,6 +48,7 @@ interface HitEventPayload {
 }
 
 const MAX_PLAYERS = 6;
+const MATCHMAKING_WAIT_SECONDS = 8;
 const MAX_SERVER_SPEED = 24; // matches client MAX_FORWARD_SPEED (18.5) * boost/overdrive ceiling
 const MATCH_DURATION_SECONDS = 180;
 const OVERDRIVE_SECONDS = 30;
@@ -55,6 +57,34 @@ const ZONE_MAX_RADIUS = 104;
 const ZONE_MIN_RADIUS = 18;
 const ZONE_SHRINK_DURATION = 90;
 const MAX_SINGLE_HIT_DAMAGE = 75;
+const SPAWN_PROTECT_MS = 1500;
+const CRATE_RESPAWN_MS = 7000;
+const FIRE_COOLDOWN_MS = 320;
+
+const WEAPON_MAX_DAMAGE: Record<string, number> = {
+  missile: 28,
+  fire: 48,
+  water: 34,
+  thunder: 44,
+  ice: 36,
+  mega: 72,
+};
+
+const CRATE_WEAPON_POOL: Array<{ weapon: string; ammo: number }> = [
+  { weapon: 'fire', ammo: 2 },
+  { weapon: 'water', ammo: 2 },
+  { weapon: 'thunder', ammo: 2 },
+  { weapon: 'ice', ammo: 2 },
+  { weapon: 'mega', ammo: 1 },
+];
+
+function statusForWeapon(weapon: string): { status: string; durationMs: number } | null {
+  if (weapon === 'fire') return { status: 'burning', durationMs: 2400 };
+  if (weapon === 'water') return { status: 'soaked', durationMs: 2000 };
+  if (weapon === 'thunder') return { status: 'shocked', durationMs: 2200 };
+  if (weapon === 'ice') return { status: 'frozen', durationMs: 2500 };
+  return null;
+}
 
 const BOT_NAMES = ['Rohan_OP', 'TurboBot', 'DriftKing', 'ApexAI', 'NitroPup', 'Zoomer', 'BoostRex'];
 const BOT_COLORS = [0xef4444, 0xec4899, 0xa855f7, 0xf59e0b, 0x14b8a6, 0x84cc16, 0xf97316];
@@ -76,7 +106,17 @@ export class ArenaRoom extends Room<GameState> {
   private hostSessionId: string | null = null;
   private elapsedSeconds = 0;
   private zoneTickAccum = 0;
+  private damageLog = new Map<string, { at: number; total: number }>();
+  private lastHeal = new Map<string, number>();
   private clientAnalyticsIds = new Map<string, string>();
+  private voiceMicState = new Map<string, boolean>();
+  private spawnProtectUntil = new Map<string, number>();
+  private lastFireAt = new Map<string, number>();
+  private playerAmmo = new Map<string, { weapon: string; ammo: number }>();
+  private crateCooldownUntil = new Map<string, number>();
+  private matchmakingSecondsLeft = MATCHMAKING_WAIT_SECONDS;
+  private matchmakingAccum = 0;
+  private privateFillBots = false;
 
   public onCreate(options: ArenaJoinOptions): void {
     this.setState(new GameState());
@@ -92,7 +132,12 @@ export class ArenaRoom extends Room<GameState> {
       this.maxClients = 8;
     }
     this.state.timer = MATCH_DURATION_SECONDS;
-    const weatherPool = ['MORNING', 'EVENING', 'RAIN', 'MONSOON', 'WINTER', 'NIGHT'];
+    const mapPool = ['alpine', 'canyon', 'neon', 'glacier'];
+    const rawMap = options.mapId;
+    this.state.mapId = rawMap && mapPool.includes(rawMap)
+      ? rawMap
+      : mapPool[Math.floor(Math.random() * mapPool.length)];
+    const weatherPool = ['MORNING', 'EVENING', 'RAIN', 'MONSOON', 'WINTER'];
     this.state.weather = weatherPool[Math.floor(Math.random() * weatherPool.length)];
 
     if (isPrivate) {
@@ -104,24 +149,41 @@ export class ArenaRoom extends Room<GameState> {
       privateRoomCodes.set(code, this.roomId);
       this.setMetadata({ isPrivate: true, roomCode: code, mode: this.state.mode });
     } else {
-      this.state.phase = 'PLAYING';
+      // Quick Match: wait up to 8s for real players, then backfill remaining slots with AI bots
+      this.state.phase = 'LOBBY';
+      this.matchmakingSecondsLeft = MATCHMAKING_WAIT_SECONDS;
+      this.matchmakingAccum = 0;
       this.setMetadata({ isPrivate: false, mode: this.state.mode });
-      this.syncBots();
     }
 
-    // Host starts a Private Friend Room match (requires >= 2 real players!)
-    this.onMessage('START_MATCH', (client) => {
+    // Host starts a Private Friend Room match (with optional AI bot backfill)
+    this.onMessage('START_MATCH', (client, payload?: { fillBots?: boolean }) => {
       if (!this.state.isPrivate || this.state.phase !== 'LOBBY') return;
       if (client.sessionId !== this.hostSessionId) return;
-      if (this.getRealPlayerCount() < 2) {
-        client.send('error', { message: 'Need at least 2 players to start' });
+      const fillBots = Boolean(payload?.fillBots);
+      if (!fillBots && this.getRealPlayerCount() < 2) {
+        client.send('error', { message: 'Need at least 2 players to start (or enable Fill with Bots)' });
         return;
       }
+      this.privateFillBots = fillBots;
+      this.syncBots();
       this.state.phase = 'PLAYING';
       this.state.timer = MATCH_DURATION_SECONDS;
       this.elapsedSeconds = 0;
       void this.lock();
-      this.broadcast('match_started', { mode: this.state.mode });
+      this.broadcast('match_started', { mode: this.state.mode, fillBots });
+    });
+
+    // Host selects map in Private Friend Room lobby
+    this.onMessage('SET_MAP', (client, payload: { mapId?: string }) => {
+      if (!this.state.isPrivate || this.state.phase !== 'LOBBY') return;
+      if (client.sessionId !== this.hostSessionId) return;
+      const valid = new Set(['alpine', 'canyon', 'neon', 'glacier']);
+      if (payload?.mapId && valid.has(payload.mapId)) {
+        this.state.mapId = payload.mapId;
+        this.setMetadata({ ...this.metadata, mapId: payload.mapId });
+        this.broadcastRoster();
+      }
     });
 
     // Host switches mode in Private Friend Room lobby
@@ -182,33 +244,92 @@ export class ArenaRoom extends Room<GameState> {
       }
     });
 
-    // Weapon fire replication
+    // Weapon fire replication with server-authoritative cooldown & ammo validation
     this.onMessage('fire', (client, payload: FireEventPayload) => {
       if (this.state.phase !== 'PLAYING' || !payload) return;
-      this.broadcast('fire', { ...payload, ownerId: client.sessionId }, { except: client });
+      const shooter = this.state.players.get(client.sessionId);
+      if (!shooter || !shooter.alive) return;
+
+      const now = Date.now();
+      if (now - (this.lastFireAt.get(client.sessionId) ?? 0) < FIRE_COOLDOWN_MS) return;
+      this.lastFireAt.set(client.sessionId, now);
+
+      const tracked = this.playerAmmo.get(client.sessionId);
+      let weapon = String(payload.weapon || 'missile');
+      if (weapon !== 'missile') {
+        if (!tracked || tracked.weapon !== weapon || tracked.ammo <= 0) {
+          weapon = 'missile';
+        } else {
+          tracked.ammo -= 1;
+          if (tracked.ammo <= 0) {
+            this.playerAmmo.set(client.sessionId, { weapon: 'missile', ammo: -1 });
+            shooter.activeWeapon = 'missile';
+          }
+        }
+      }
+
+      this.broadcast(
+        'fire',
+        { ...payload, weapon, ownerId: client.sessionId },
+        { except: client }
+      );
     });
 
-    // Strict attack-only damage validation (no self-damage, respects Shield)
+    // Strict attack-only damage validation (no self-damage, no 4v4 friendly fire, respects spawn protection & Shield)
     this.onMessage('hit', (client, payload: HitEventPayload) => {
       if (this.state.phase !== 'PLAYING' || !payload) return;
       if (payload.targetId === client.sessionId) return; // strict: no self-damage
 
       const target = this.state.players.get(payload.targetId);
       const attacker = this.state.players.get(client.sessionId);
-      if (!target || !target.alive || target.shieldActive) return;
+      if (!attacker || !attacker.alive || !target || !target.alive || target.shieldActive) return;
 
-      const dmg = Math.max(1, Math.min(MAX_SINGLE_HIT_DAMAGE, Math.round(payload.damage || 0)));
+      // 4v4 Team friendly-fire protection
+      if (this.state.mode === 'TEAM4V4' && attacker.team && attacker.team === target.team) {
+        return;
+      }
+
+      const now = Date.now();
+      // Spawn protection (~1.5s after respawn)
+      if (now < (this.spawnProtectUntil.get(target.id) ?? 0)) return;
+
+      const weaponKey = String(payload.weapon || 'missile');
+      const maxForWeapon = WEAPON_MAX_DAMAGE[weaponKey] ?? MAX_SINGLE_HIT_DAMAGE;
+      const dmg = Math.max(1, Math.min(maxForWeapon, Math.round(payload.damage || 0)));
+
+      // Anti-cheat: har attacker 1 second mein max 150 damage
+      let log = this.damageLog.get(client.sessionId);
+      if (!log || now - log.at >= 1000) log = { at: now, total: 0 };
+      if (log.total + dmg > 150) return;
+      log.total += dmg;
+      this.damageLog.set(client.sessionId, log);
       target.hp = Math.max(0, target.hp - dmg);
+
+      const status = statusForWeapon(weaponKey);
+      if (status) {
+        target.statusEffect = status.status;
+        this.broadcast('status', {
+          targetId: target.id,
+          status: status.status,
+          durationMs: status.durationMs,
+        });
+        this.clock.setTimeout(() => {
+          const p = this.state.players.get(target.id);
+          if (p && p.statusEffect === status.status) {
+            p.statusEffect = '';
+          }
+        }, status.durationMs);
+      }
 
       this.broadcast('explosion', {
         x: payload.impactX ?? target.x,
         y: payload.impactY ?? target.y,
         z: payload.impactZ ?? target.z,
-        weapon: payload.weapon,
+        weapon: weaponKey,
       });
 
       if (target.hp <= 0) {
-        this.eliminatePlayer(target, attacker ?? null, payload.weapon);
+        this.eliminatePlayer(target, attacker ?? null, weaponKey);
       }
     });
 
@@ -216,20 +337,86 @@ export class ArenaRoom extends Room<GameState> {
     this.onMessage('heal', (client, payload: { amount?: number }) => {
       const player = this.state.players.get(client.sessionId);
       if (!player || !player.alive) return;
-      const amt = Math.max(0, Math.min(50, Math.round(payload?.amount || 40)));
+      // Anti-cheat: 5 second mein ek hi heal
+      const now = Date.now();
+      if (now - (this.lastHeal.get(client.sessionId) ?? 0) < 5000) return;
+      this.lastHeal.set(client.sessionId, now);
+      const amt = Math.max(0, Math.min(40, Math.round(payload?.amount || 40)));
       player.hp = Math.min(100, player.hp + amt);
       this.broadcast('pickup', { kind: 'health', playerId: client.sessionId });
     });
 
-    // Mystery box pickup broadcast
+    // Server-authoritative Weapon Crate pickup validation + respawn lock
     this.onMessage('pickup', (client, payload: { boxId?: string }) => {
       if (!payload?.boxId) return;
+      const boxId = String(payload.boxId).slice(0, 48);
+      const now = Date.now();
+      if (now < (this.crateCooldownUntil.get(boxId) ?? 0)) return;
+      const player = this.state.players.get(client.sessionId);
+      if (!player || !player.alive) return;
+
+      this.crateCooldownUntil.set(boxId, now + CRATE_RESPAWN_MS);
+      const rolled = CRATE_WEAPON_POOL[Math.floor(Math.random() * CRATE_WEAPON_POOL.length)];
+      this.playerAmmo.set(client.sessionId, { weapon: rolled.weapon, ammo: rolled.ammo });
+      player.activeWeapon = rolled.weapon;
+
       this.broadcast('pickup', {
         kind: 'weapon',
-        boxId: payload.boxId,
+        boxId,
         playerId: client.sessionId,
+        weapon: rolled.weapon,
+        ammo: rolled.ammo,
       });
     });
+
+    // WebRTC Voice Chat signaling (private + public rooms, all modes; 4v4 = team-only)
+    this.onMessage(
+      'voice_signal',
+      (client, payload: { to?: string; signal?: unknown }) => {
+        if (!payload?.to || !payload.signal) return;
+        const sender = this.state.players.get(client.sessionId);
+        const target = this.state.players.get(payload.to);
+        if (!sender || !target || target.isBot) return;
+        if (this.state.mode === 'TEAM4V4' && sender.team !== target.team) return;
+
+        const targetClient = this.clients.find((c) => c.sessionId === payload.to);
+        if (!targetClient) return;
+        targetClient.send('voice_signal', {
+          from: client.sessionId,
+          fromName: sender.name,
+          team: sender.team,
+          signal: payload.signal,
+        });
+      }
+    );
+
+    this.onMessage('voice_state', (client, payload: { micOn?: boolean }) => {
+      const sender = this.state.players.get(client.sessionId);
+      if (!sender) return;
+      const micOn = Boolean(payload?.micOn);
+      this.voiceMicState.set(client.sessionId, micOn);
+      this.broadcastRoster();
+    });
+
+    this.onMessage(
+      'voice_report',
+      (client, payload: { targetId?: string; reason?: string }) => {
+        if (!payload?.targetId || payload.targetId === client.sessionId) return;
+        const target = this.state.players.get(payload.targetId);
+        const reporter = this.state.players.get(client.sessionId);
+        console.warn('[VoiceReport]', {
+          roomId: this.roomId,
+          mode: this.state.mode,
+          reporterId: client.sessionId,
+          reporterName: reporter?.name ?? 'Unknown',
+          targetId: payload.targetId,
+          targetName: target?.name ?? 'Unknown',
+          reason: (payload.reason || 'abuse').slice(0, 120),
+          at: new Date().toISOString(),
+        });
+        client.send('voice_report_ack', { ok: true, targetId: payload.targetId });
+      }
+    );
 
     // Server authoritative tick loop (10Hz timer / zone / victory check)
     this.setSimulationInterval((dtMs) => this.tick(dtMs / 1000), 100);
@@ -249,11 +436,33 @@ export class ArenaRoom extends Room<GameState> {
       p.isHost = true;
     }
 
+    // Team assignment for 4v4 Team mode (private friends stack on Blue up to 4; public balances)
+    let blueCount = 0;
+    let redCount = 0;
+    for (const existing of this.state.players.values()) {
+      if (existing.isBot) continue;
+      if (existing.team === 'red') redCount += 1;
+      else blueCount += 1;
+    }
+    if (this.state.isPrivate) {
+      p.team = blueCount < 4 ? 'blue' : 'red';
+    } else {
+      p.team = blueCount <= redCount ? 'blue' : 'red';
+    }
+    this.voiceMicState.set(client.sessionId, false);
+
     this.state.players.set(client.sessionId, p);
 
-    // Quick Play: remove 1 AI bot immediately when a real player joins
+    // Quick Play: update matchmaking status and auto-start immediately if room is full
     if (!this.state.isPrivate) {
-      this.syncBots();
+      if (this.state.phase === 'LOBBY') {
+        this.broadcastMatchmakingStatus();
+        if (this.getRealPlayerCount() >= this.maxClients) {
+          this.startQuickMatch();
+        }
+      } else {
+        this.syncBots();
+      }
     }
 
     // Track real player analytics & live room snapshot
@@ -285,19 +494,25 @@ export class ArenaRoom extends Room<GameState> {
       name: string;
       color: number;
       isHost: boolean;
+      team: string;
+      micOn: boolean;
     }> = [];
     for (const [id, p] of this.state.players.entries()) {
       if (p.isBot) continue;
+      const pid = p.id || id;
       players.push({
-        id: p.id || id,
+        id: pid,
         name: p.name,
         color: p.color,
         isHost: p.isHost,
+        team: p.team || 'blue',
+        micOn: Boolean(this.voiceMicState.get(pid)),
       });
     }
     this.broadcast('roster', {
       roomCode: this.state.roomCode,
       mode: this.state.mode,
+      mapId: this.state.mapId,
       players,
     });
   }
@@ -308,6 +523,7 @@ export class ArenaRoom extends Room<GameState> {
       endAnalyticsSession(aId);
       this.clientAnalyticsIds.delete(client.sessionId);
     }
+    this.voiceMicState.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
 
     // Promote next real player to Host if host left
@@ -351,8 +567,8 @@ export class ArenaRoom extends Room<GameState> {
   }
 
   private syncBots(): void {
-    if (this.state.isPrivate) {
-      // STRICT: zero AI bots in Private Friend Rooms
+    if (this.state.isPrivate && !this.privateFillBots) {
+      // Zero AI bots when Fill with Bots is disabled in Private Friend Rooms
       for (const [id, p] of Array.from(this.state.players.entries())) {
         if (p.isBot) this.state.players.delete(id);
       }
@@ -360,7 +576,7 @@ export class ArenaRoom extends Room<GameState> {
     }
 
     const realCount = this.getRealPlayerCount();
-    const targetBots = Math.max(0, MAX_PLAYERS - realCount);
+    const targetBots = Math.max(0, this.maxClients - realCount);
     const botIds: string[] = [];
     for (const [id, p] of this.state.players.entries()) {
       if (p.isBot) botIds.push(id);
@@ -409,13 +625,17 @@ export class ArenaRoom extends Room<GameState> {
       eliminated: this.state.mode === 'ELIMINATION',
     });
 
-    if (this.state.mode === 'DEATHMATCH') {
-      // Respawn after 3s in Deathmatch
+    if (this.state.mode !== 'ELIMINATION') {
+      // Respawn after 3s with brief 1.5s spawn protection + default Standard Missile
       this.clock.setTimeout(() => {
         const p = this.state.players.get(target.id);
         if (!p || this.state.phase !== 'PLAYING') return;
         p.hp = 100;
         p.alive = true;
+        p.statusEffect = '';
+        p.activeWeapon = 'missile';
+        this.playerAmmo.set(target.id, { weapon: 'missile', ammo: -1 });
+        this.spawnProtectUntil.set(target.id, Date.now() + SPAWN_PROTECT_MS);
       }, 3000);
     } else {
       // Elimination: instant Last Kart Standing victory check
@@ -440,7 +660,40 @@ export class ArenaRoom extends Room<GameState> {
     }
   }
 
+  private broadcastMatchmakingStatus(): void {
+    this.broadcast('matchmaking_status', {
+      secondsLeft: Math.max(0, this.matchmakingSecondsLeft),
+      realPlayers: this.getRealPlayerCount(),
+      maxPlayers: this.maxClients,
+      mode: this.state.mode,
+    });
+  }
+
+  private startQuickMatch(): void {
+    if (this.state.phase !== 'LOBBY') return;
+    this.syncBots();
+    this.state.phase = 'PLAYING';
+    this.state.timer = MATCH_DURATION_SECONDS;
+    this.elapsedSeconds = 0;
+    void this.lock();
+    this.broadcast('match_started', { mode: this.state.mode, fillBots: true, mapId: this.state.mapId });
+  }
+
   private tick(dt: number): void {
+    if (!this.state.isPrivate && this.state.phase === 'LOBBY') {
+      if (this.getRealPlayerCount() > 0) {
+        this.matchmakingAccum += dt;
+        if (this.matchmakingAccum >= 1) {
+          this.matchmakingAccum -= 1;
+          this.matchmakingSecondsLeft = Math.max(0, this.matchmakingSecondsLeft - 1);
+          this.broadcastMatchmakingStatus();
+          if (this.matchmakingSecondsLeft <= 0) {
+            this.startQuickMatch();
+          }
+        }
+      }
+      return;
+    }
     if (this.state.phase !== 'PLAYING') return;
 
     this.elapsedSeconds += dt;
@@ -462,7 +715,7 @@ export class ArenaRoom extends Room<GameState> {
           winnerKills: winner?.kills ?? 0,
         });
       }
-    } else if (this.elapsedSeconds >= ZONE_START_ELAPSED) {
+    } else if (this.state.mode === 'ELIMINATION' && this.elapsedSeconds >= ZONE_START_ELAPSED) {
       const shrinkT = Math.min(1, (this.elapsedSeconds - ZONE_START_ELAPSED) / ZONE_SHRINK_DURATION);
       this.state.safeZoneRadius = ZONE_MAX_RADIUS + (ZONE_MIN_RADIUS - ZONE_MAX_RADIUS) * shrinkT;
 

@@ -297,12 +297,25 @@ export class WeatherSystem {
     }
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
+    const snowCanvas = document.createElement('canvas');
+    snowCanvas.width = 32;
+    snowCanvas.height = 32;
+    const sCtx = snowCanvas.getContext('2d')!;
+    const sGrad = sCtx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    sGrad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    sGrad.addColorStop(0.5, 'rgba(226,232,240,0.45)');
+    sGrad.addColorStop(1, 'rgba(226,232,240,0)');
+    sCtx.fillStyle = sGrad;
+    sCtx.fillRect(0, 0, 32, 32);
+    const snowTex = new THREE.CanvasTexture(snowCanvas);
     const snowMat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.76,
+      map: snowTex,
+      size: 0.48,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.65,
       depthWrite: false,
+      alphaTest: 0.02,
     });
     this.snowPoints = new THREE.Points(snowGeo, snowMat);
     this.snowPoints.frustumCulled = false;
