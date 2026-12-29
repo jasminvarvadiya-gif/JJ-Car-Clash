@@ -8,6 +8,7 @@ import {
   type KillFeedItem,
   type LeaderboardEntry,
   type MatchOverSummary,
+  type QualityLevel,
 } from './game/scene';
 import { MAX_PLAYERS, type LobbySnapshot } from './game/botManager';
 import type { WeaponState } from './game/weapons';
@@ -63,6 +64,7 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { FunPanel } from './components/FunPanel';
 import { recordMatch } from './game/missions';
 import { LoadingScreen } from './components/LoadingScreen';
+import { ProfileAvatar } from './components/ProfileAvatar';
 import { VirtualJoystick } from './components/VirtualJoystick';
 import { VoiceChatControl } from './components/VoiceChatControl';
 import { VoiceChatManager, type VoiceChatSnapshot } from './game/voiceChat';
@@ -222,6 +224,10 @@ export function App() {
   const [spectatingName, setSpectatingName] = useState<string | null>(null);
   const [zoneShrinking, setZoneShrinking] = useState(false);
   const [outsideZone, setOutsideZone] = useState(false);
+  const [liveKillStreak, setLiveKillStreak] = useState(0);
+  const [replayActive, setReplayActive] = useState(false);
+  const [replayPaused, setReplayPaused] = useState(false);
+  const [replayProgress, setReplayProgress] = useState(0);
   const [activeWeather, setActiveWeather] = useState<WeatherType>('MORNING');
   const [weatherAuto, setWeatherAuto] = useState(true);
   const [activeMapId, setActiveMapId] = useState<MapId>('ruins');
@@ -230,6 +236,11 @@ export function App() {
   const [unlockedVehicleBanner, setUnlockedVehicleBanner] = useState<VehicleSpec | null>(null);
   const [blueScore, setBlueScore] = useState(0);
   const [redScore, setRedScore] = useState(0);
+  const [crownHolderName, setCrownHolderName] = useState<string | null>(null);
+  const [crownHolderIsPlayer, setCrownHolderIsPlayer] = useState(false);
+  const [crownHolderPoints, setCrownHolderPoints] = useState(0);
+  const [playerCrownPoints, setPlayerCrownPoints] = useState(0);
+  const [crownTargetPoints, setCrownTargetPoints] = useState(60);
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showDailyModal, setShowDailyModal] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -265,6 +276,84 @@ export function App() {
   );
   const [profile, setProfile] = useState<PlayerProfile>(() => profileRef.current);
   const [muted, setMuted] = useState(() => profileRef.current.muted);
+  const [musicVol, setMusicVol] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem('ka_music_vol');
+      const n = raw === null ? 0.7 : Number(raw);
+      return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.7;
+    } catch {
+      return 0.7;
+    }
+  });
+  const [sfxVol, setSfxVol] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem('ka_sfx_vol');
+      const n = raw === null ? 0.85 : Number(raw);
+      return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.85;
+    } catch {
+      return 0.85;
+    }
+  });
+  const [showLobbyAudio, setShowLobbyAudio] = useState(false);
+  const [quality, setQuality] = useState<QualityLevel>(() => {
+    try {
+      const saved = window.localStorage.getItem('ka_quality');
+      if (saved === 'low' || saved === 'medium' || saved === 'high') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    const touch =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 768);
+    return touch ? 'medium' : 'high';
+  });
+  const handleQualityChange = useCallback((next: QualityLevel) => {
+    setQuality(next);
+    controllerRef.current?.setQuality(next);
+  }, []);
+  const lobbyViewTarget =
+    garageTab === 'vehicles' || garageTab === 'custom'
+      ? 'garage'
+      : garageTab === 'store'
+        ? 'store'
+        : showLeaderboard
+          ? 'rank'
+          : showFriendsModal || (gameMode === 'private' && roomPlayers.length > 1)
+            ? 'friends'
+            : 'home';
+  useEffect(() => {
+    controllerRef.current?.setLobbyView(lobbyViewTarget);
+  }, [lobbyViewTarget]);
+  const handleMusicVolChange = useCallback((v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    setMusicVol(clamped);
+    controllerRef.current?.setMusicVolume(clamped);
+  }, []);
+  const handleSfxVolChange = useCallback((v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    setSfxVol(clamped);
+    controllerRef.current?.setSfxVolume(clamped);
+  }, []);
+  const [cameraShakeEnabled, setCameraShakeEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('jj_cam_shake');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleCameraShake = useCallback(() => {
+    setCameraShakeEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('jj_cam_shake', next ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions
+      }
+      controllerRef.current?.setCameraShakeEnabled(next);
+      return next;
+    });
+  }, []);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
   const [reviveUsed, setReviveUsed] = useState(false);
   const [coinsDoubled, setCoinsDoubled] = useState(false);
@@ -289,7 +378,13 @@ export function App() {
   const [shieldTimer, setShieldTimer] = useState(0);
   const [isOverdrive, setIsOverdrive] = useState(false);
   const [overdriveBanner, setOverdriveBanner] = useState(false);
-  const [streakBanner, setStreakBanner] = useState<{ id: number; label: string; streak: number } | null>(null);
+  const [streakBanner, setStreakBanner] = useState<{
+    id: number;
+    label: string;
+    rewardText: string;
+    bonusCoins: number;
+    streak: number;
+  } | null>(null);
   const [damageNumbers, setDamageNumbers] = useState<DamageNumberEvent[]>([]);
   const [overheadTags, setOverheadTags] = useState<KartOverheadTag[]>([]);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
@@ -390,11 +485,13 @@ export function App() {
         if (pickupToastTimerRef.current) window.clearTimeout(pickupToastTimerRef.current);
         pickupToastTimerRef.current = window.setTimeout(() => setPickupToast(null), 1350);
       },
-      onKillStreak: (streak, label) => {
-        setStreakBanner({ id: Date.now(), streak, label });
-        updateProfile((p) => ({ ...p, coins: p.coins + streak * 10 })); // streak bonus
+      onKillStreak: (streak, label, rewardText, bonusCoins) => {
+        setStreakBanner({ id: Date.now(), streak, label, rewardText, bonusCoins });
+        matchCoinsRef.current += bonusCoins;
+        setMatchCoinsEarned(matchCoinsRef.current);
+        updateProfile((p) => ({ ...p, coins: p.coins + bonusCoins }));
         if (streakTimerRef.current) window.clearTimeout(streakTimerRef.current);
-        streakTimerRef.current = window.setTimeout(() => setStreakBanner(null), 1900);
+        streakTimerRef.current = window.setTimeout(() => setStreakBanner(null), 2400);
       },
       onDamageNumber: (evt) => {
         setDamageNumbers((prev) => [...prev.slice(-14), evt]);
@@ -520,36 +617,65 @@ export function App() {
           });
         }
       },
+      onNetworkHit: (payload) => {
+        roomManagerRef.current?.sendHitEvent(payload);
+      },
       onPlayerTelemetry: (data) => {
         if (prevAliveRef.current && !data.alive) {
           playerDeathsRef.current += 1;
         }
         prevAliveRef.current = data.alive;
-        setDriftCharge(data.driftCharge);
-        setIsBoosting(data.isBoosting);
-        setHp(data.hp);
-        setMaxHp(data.maxHp);
-        setAlive(data.alive);
-        setRespawnTimer(data.respawnTimer);
-        setWeapon(data.weapon);
-        setTimeRemaining(data.timeRemaining);
-        setIsHidden(data.isHidden);
-        setShieldTimer(data.shieldTimer);
-        setIsOverdrive(data.isOverdrive);
-        setAliveCount(data.aliveCount);
-        setTotalCount(data.totalCount);
-        setPlayerRank(data.playerRank);
-        setSpectatingName(data.spectatingName);
-        setZoneShrinking(data.zoneShrinking);
-        setOutsideZone(data.outsideZone);
-        setActiveWeather(data.weather);
-        setBlueScore(data.blueScore);
-        setRedScore(data.redScore);
-        setKillCamName(data.killCamName);
-        setActiveMapId(data.mapId);
+        const roundedDrift = Math.round(data.driftCharge * 20) / 20;
+        const roundedTime = Math.ceil(data.timeRemaining);
+        const roundedRespawn = Math.round(data.respawnTimer * 10) / 10;
+        const roundedShield = Math.round(data.shieldTimer * 10) / 10;
+        setDriftCharge((prev) => (prev === roundedDrift ? prev : roundedDrift));
+        setIsBoosting((prev) => (prev === data.isBoosting ? prev : data.isBoosting));
+        setHp((prev) => (prev === data.hp ? prev : data.hp));
+        setMaxHp((prev) => (prev === data.maxHp ? prev : data.maxHp));
+        setAlive((prev) => (prev === data.alive ? prev : data.alive));
+        setRespawnTimer((prev) => (prev === roundedRespawn ? prev : roundedRespawn));
+        setWeapon((prev) => {
+          if (!prev && !data.weapon) return prev;
+          if (
+            prev &&
+            data.weapon &&
+            prev.type === data.weapon.type &&
+            prev.ammo === data.weapon.ammo
+          ) {
+            return prev;
+          }
+          return data.weapon;
+        });
+        setTimeRemaining((prev) => (Math.ceil(prev) === roundedTime ? prev : roundedTime));
+        setIsHidden((prev) => (prev === data.isHidden ? prev : data.isHidden));
+        setShieldTimer((prev) => (prev === roundedShield ? prev : roundedShield));
+        setIsOverdrive((prev) => (prev === data.isOverdrive ? prev : data.isOverdrive));
+        setAliveCount((prev) => (prev === data.aliveCount ? prev : data.aliveCount));
+        setTotalCount((prev) => (prev === data.totalCount ? prev : data.totalCount));
+        setPlayerRank((prev) => (prev === data.playerRank ? prev : data.playerRank));
+        setSpectatingName((prev) => (prev === data.spectatingName ? prev : data.spectatingName));
+        setZoneShrinking((prev) => (prev === data.zoneShrinking ? prev : data.zoneShrinking));
+        setOutsideZone((prev) => (prev === data.outsideZone ? prev : data.outsideZone));
+        setLiveKillStreak((prev) => (prev === data.playerKillStreak ? prev : data.playerKillStreak));
+        setReplayActive((prev) => (prev === data.replayActive ? prev : data.replayActive));
+        setReplayPaused((prev) => (prev === data.replayPaused ? prev : data.replayPaused));
+        const rProg = Math.round(data.replayProgress * 50) / 50;
+        setReplayProgress((prev) => (prev === rProg ? prev : rProg));
+        setActiveWeather((prev) => (prev === data.weather ? prev : data.weather));
+        setBlueScore((prev) => (prev === data.blueScore ? prev : data.blueScore));
+        setRedScore((prev) => (prev === data.redScore ? prev : data.redScore));
+        setCrownHolderName((prev) => (prev === data.crownHolderName ? prev : data.crownHolderName));
+        setCrownHolderIsPlayer((prev) => (prev === data.crownHolderIsPlayer ? prev : data.crownHolderIsPlayer));
+        setCrownHolderPoints((prev) => (prev === data.crownHolderPoints ? prev : data.crownHolderPoints));
+        setPlayerCrownPoints((prev) => (prev === data.playerCrownPoints ? prev : data.playerCrownPoints));
+        setCrownTargetPoints((prev) => (prev === data.crownTargetPoints ? prev : data.crownTargetPoints));
+        setKillCamName((prev) => (prev === data.killCamName ? prev : data.killCamName));
+        setActiveMapId((prev) => (prev === data.mapId ? prev : data.mapId));
       },
     });
     controllerRef.current = controller;
+    controller.setCameraShakeEnabled(cameraShakeEnabled);
     controller.setPlayerLoadout(
       profileRef.current.selectedVehicleId,
       profileRef.current.upgrades,
@@ -603,6 +729,7 @@ export function App() {
       onMatchStart: (rules, fillBots) => {
         setMatchRules(rules);
         controllerRef.current?.setMatchRules(rules);
+        controllerRef.current?.setServerCrownAuthoritative(roomManager.isServerConnected());
         setShowFriendsModal(false);
         setGameMode('private');
         controllerRef.current?.setGameMode('private');
@@ -642,6 +769,25 @@ export function App() {
           controllerRef.current?.setWeather(sync.weather);
           setActiveWeather(sync.weather);
         }
+        if (typeof sync.safeZoneRadius === 'number') {
+          controllerRef.current?.applyServerZoneRadius(sync.safeZoneRadius);
+        }
+        if (typeof sync.crownHolderId === 'string') {
+          controllerRef.current?.setServerCrownAuthoritative(roomManager.isServerConnected());
+          controllerRef.current?.applyServerCrownSync({
+            crownHolderId: sync.crownHolderId || null,
+            crownX: sync.crownX ?? 0,
+            crownZ: sync.crownZ ?? 0,
+            crownDropped: Boolean(sync.crownDropped),
+            crownPointsById: sync.crownPointsById,
+          });
+        }
+      },
+      onCrownEvent: (evt) => {
+        controllerRef.current?.handleServerCrownEvent(evt);
+      },
+      onServerMatchOver: (summary) => {
+        controllerRef.current?.applyServerMatchOver(summary);
       },
       onError: (msg) => {
         setRoomCode(null);
@@ -977,6 +1123,7 @@ export function App() {
     setRoomIsHost(false);
     setGameMode('solo');
     controllerRef.current?.setGameMode('solo');
+    controllerRef.current?.setServerCrownAuthoritative(false);
     controllerRef.current?.setMatchRules(matchRules);
     controllerRef.current?.setPlayerAppearance(safeName, skin, profile.selectedTopperId);
     matchCoinsRef.current = 0;
@@ -1063,6 +1210,7 @@ export function App() {
     setShowFriendsModal(false);
     setGameMode('solo');
     controllerRef.current?.setGameMode('solo');
+    controllerRef.current?.setServerCrownAuthoritative(false);
   };
 
   const handlePlayAgain = () => {
@@ -1181,7 +1329,7 @@ export function App() {
         <div
           className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-100"
           style={{
-            background: `radial-gradient(circle at center, rgba(255,255,255,${impactFlash * 0.48}) 0%, rgba(249,115,22,${impactFlash * 0.42}) 48%, rgba(234,88,12,${impactFlash * 0.25}) 100%)`,
+            background: `radial-gradient(ellipse at center, transparent 42%, rgba(220,38,38,${impactFlash * 0.42}) 78%, rgba(153,27,27,${impactFlash * 0.72}) 100%)`,
           }}
         />
       )}
@@ -1267,8 +1415,8 @@ export function App() {
                   </div>
                 )}
                 {tag.hasCrown && (
-                  <span className="rounded border border-amber-300/90 bg-amber-500/85 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-slate-950 uppercase shadow">
-                    CROWN 2X
+                  <span className="rounded border border-amber-200/95 bg-amber-400/95 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-slate-950 uppercase shadow-[0_0_12px_rgba(250,204,21,0.75)]">
+                    {matchRules === 'crownrush' ? 'CROWN' : 'CROWN 2X'}
                   </span>
                 )}
                 {tag.team && (
@@ -1315,14 +1463,17 @@ export function App() {
         </div>
       )}
 
-      {/* Kill Streak Announcer Banner */}
+      {/* Kill Streak Reward Announcer Banner */}
       {streakBanner && screen === 'playing' && (
         <div
           key={streakBanner.id}
-          className="animate-banner-pop pointer-events-none fixed top-28 left-1/2 z-30"
+          className="animate-banner-pop pointer-events-none fixed top-24 left-1/2 z-30 flex flex-col items-center gap-1"
         >
-          <div className="rounded-2xl border-2 border-yellow-200/90 bg-gradient-to-r from-orange-500 via-amber-400 to-rose-500 px-7 py-2 text-2xl font-black tracking-widest text-slate-950 uppercase shadow-[0_0_32px_rgba(250,204,21,0.8)]">
-            {streakBanner.label}
+          <div className="rounded-2xl border-2 border-yellow-200/90 bg-gradient-to-r from-orange-500 via-amber-400 to-rose-500 px-6 py-1.5 text-xl font-black tracking-widest text-slate-950 uppercase shadow-[0_0_32px_rgba(250,204,21,0.8)] sm:text-2xl">
+            {streakBanner.label} · +{streakBanner.bonusCoins}
+          </div>
+          <div className="rounded-full border border-amber-300/50 bg-slate-950/88 px-3 py-0.5 text-[10px] font-black tracking-wider text-amber-200 uppercase backdrop-blur-sm">
+            {streakBanner.rewardText}
           </div>
         </div>
       )}
@@ -1443,7 +1594,9 @@ export function App() {
               ? 'Top score and eliminations win the cup'
               : matchRules === 'team4v4'
                 ? 'Blue vs Red — squad up & outscore rivals'
-                : 'Most KOs in 3 min wins — instant respawn';
+                : matchRules === 'crownrush'
+                  ? 'Hold the crown to score · Hit holder to drop · First to 60 pts'
+                  : 'Most KOs in 3 min wins — instant respawn';
 
         return (
           <div
@@ -1455,14 +1608,14 @@ export function App() {
               paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
             }}
           >
-            {/* Top Bar (Ultra-Slim) */}
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              {/* Top-Left: Logo + Editable Nickname + Coins + Gems */}
-              <div className="pointer-events-auto flex min-w-0 items-center gap-[var(--ui-gap)]">
-                <img
-                  src="/logo.jpg"
-                  alt="Kart Legends"
-                  className="h-[clamp(1.7rem,3.8vmin,2.4rem)] w-[clamp(1.7rem,3.8vmin,2.4rem)] shrink-0 rounded-xl border border-white/25 bg-white object-cover shadow-md"
+            {/* Top Bar (Ultra-Slim, Overflow-Safe) */}
+            <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden">
+              {/* Top-Left: Resilient Avatar + Editable Nickname + Coins + Gems */}
+              <div className="pointer-events-auto flex min-w-0 items-center gap-[var(--ui-gap)] overflow-hidden">
+                <ProfileAvatar
+                  name={profile.name}
+                  sizeClass="h-[clamp(1.75rem,3.8vmin,2.35rem)] w-[clamp(1.75rem,3.8vmin,2.35rem)]"
+                  roundedClass="rounded-xl"
                 />
                 <div className="relative flex min-w-0 items-center">
                   <input
@@ -1557,43 +1710,106 @@ export function App() {
                     <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
                   )}
                 </button>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowLobbyAudio((v) => !v)}
+                    aria-label="Audio settings"
+                    title="Music & SFX Volume"
+                    className="touch-target-min flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-amber-200 shadow-lg backdrop-blur-md transition hover:border-amber-300/60 sm:h-8 sm:w-8"
+                  >
+                    <SettingsIcon className="h-3.5 w-3.5" />
+                  </button>
+                  {showLobbyAudio && (
+                    <div className="aaa-hud-panel fixed top-12 right-3 z-50 flex w-52 flex-col gap-2.5 rounded-2xl p-3 text-white shadow-2xl">
+                      <label className="flex flex-col gap-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                        <span className="flex justify-between">
+                          <span>Music</span>
+                          <span className="font-mono text-white">{Math.round(musicVol * 100)}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round(musicVol * 100)}
+                          onChange={(e) => handleMusicVolChange(Number(e.target.value) / 100)}
+                          className="h-1.5 w-full cursor-pointer accent-amber-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                        <span className="flex justify-between">
+                          <span>SFX</span>
+                          <span className="font-mono text-white">{Math.round(sfxVol * 100)}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round(sfxVol * 100)}
+                          onChange={(e) => handleSfxVolChange(Number(e.target.value) / 100)}
+                          className="h-1.5 w-full cursor-pointer accent-amber-400"
+                        />
+                      </label>
+                      <div className="flex flex-col gap-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                        <span>Graphics</span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(['low', 'medium', 'high'] as const).map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => handleQualityChange(lvl)}
+                              className={
+                                quality === lvl
+                                  ? 'cursor-pointer rounded-md border border-amber-300/80 bg-amber-400 py-1 text-[9px] font-black text-slate-950 uppercase'
+                                  : 'cursor-pointer rounded-md border border-white/15 bg-white/8 py-1 text-[9px] font-bold text-slate-200 uppercase hover:bg-white/16'
+                              }
+                            >
+                              {lvl === 'medium' ? 'Med' : lvl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
             {/* Desktop & Landscape Center Space: Left Nav Rail | Open 3D Showroom | Right Match Card */}
             <div className="my-auto hidden items-center justify-between gap-4 md:flex">
               {/* Left Floating Nav Rail */}
-              <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-950/70 p-1.5 shadow-[0_12px_36px_rgba(2,6,23,0.65)] backdrop-blur-md">
+              <div className="pointer-events-auto aaa-hud-panel flex flex-col gap-1.5 rounded-2xl p-1.5">
                 <button
                   type="button"
                   onClick={() => setGarageTab('vehicles')}
-                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-amber-300/60 hover:bg-amber-400/15"
                 >
-                  <KartMiniIcon className="h-4 w-4 text-cyan-300" />
+                  <KartMiniIcon className="h-4 w-4 text-amber-300" />
                   <span>Garage</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowLeaderboard(true)}
-                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-cyan-300/60 hover:bg-cyan-500/20"
-                >
-                  <TrophyIcon className="h-4 w-4 text-amber-300" />
-                  <span>Rank</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setGarageTab('store')}
-                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-amber-300/30 bg-amber-500/12 py-2 text-[9px] font-black tracking-wider text-amber-200 uppercase transition hover:brightness-115"
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-amber-300/60 hover:bg-amber-400/15"
                 >
                   <StoreIcon className="h-4 w-4 text-amber-300" />
                   <span>Store</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowDailyModal(true)}
-                  className="relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-emerald-300/35 bg-emerald-500/12 py-2 text-[9px] font-black tracking-wider text-emerald-200 uppercase transition hover:brightness-115"
+                  onClick={() => setShowLeaderboard(true)}
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-amber-300/60 hover:bg-amber-400/15"
                 >
-                  <CoinIcon className="h-4 w-4" />
+                  <TrophyIcon className="h-4 w-4 text-amber-300" />
+                  <span>Rank</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDailyModal(true)}
+                  className="relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/5 py-2 text-[9px] font-black tracking-wider text-white/90 uppercase transition hover:border-amber-300/60 hover:bg-amber-400/15"
+                >
+                  <CoinIcon className="h-4 w-4 text-amber-300" />
                   <span>Daily</span>
                   {dailyStatus.canClaim && (
                     <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
@@ -1602,18 +1818,18 @@ export function App() {
                 <button
                   type="button"
                   onClick={handleOpenFriends}
-                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-cyan-300/35 bg-cyan-500/12 py-2 text-[9px] font-black tracking-wider text-cyan-100 uppercase transition hover:brightness-115"
+                  className="flex w-16 cursor-pointer flex-col items-center gap-1 rounded-xl border border-amber-300/35 bg-amber-500/12 py-2 text-[9px] font-black tracking-wider text-amber-100 uppercase transition hover:brightness-115"
                 >
-                  <WifiIcon className="h-4 w-4 text-cyan-300" />
-                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Invite'}</span>
+                  <WifiIcon className="h-4 w-4 text-amber-300" />
+                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Friends'}</span>
                 </button>
               </div>
 
-              {/* Right Floating Match Card */}
-              <div className="pointer-events-auto flex w-[clamp(14rem,22vw,17.5rem)] flex-col gap-2.5 rounded-2xl border border-white/15 bg-slate-950/75 p-3 shadow-[0_16px_44px_rgba(2,6,23,0.75)] backdrop-blur-md">
+              {/* Right Floating Match Panel: Clear Mode Cards + Friends Count + ONE Big Play Button */}
+              <div className="pointer-events-auto aaa-hud-panel flex w-[clamp(15rem,23vw,18.5rem)] flex-col gap-2.5 rounded-2xl p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase">
-                    Select Mode
+                  <span className="text-[10px] font-black tracking-widest text-amber-200 uppercase">
+                    Mode Select
                   </span>
                   <button
                     type="button"
@@ -1623,71 +1839,87 @@ export function App() {
                       controllerRef.current?.setMapId(next);
                     }}
                     title="Cycle Arena Map"
-                    className="cursor-pointer rounded border border-cyan-300/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200 uppercase transition hover:bg-cyan-500/25"
+                    className="cursor-pointer rounded border border-white/20 bg-white/8 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-200 uppercase transition hover:border-amber-300/60"
                   >
                     MAP: {getMapById(activeMapId).shortLabel}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    { id: 'deathmatch', title: 'Deathmatch', sub: 'Most KOs · 3m' },
+                    { id: 'elimination', title: 'Elimination', sub: 'Last kart wins' },
+                    { id: 'grandprix', title: 'Grand Prix', sub: 'Race & battle' },
+                    { id: 'team4v4', title: '4v4 Team', sub: 'Blue vs Red' },
+                  ] as const).map((m) => {
+                    const active = matchRules === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleChangeMatchRules(m.id)}
+                        className={
+                          active
+                            ? 'aaa-hud-panel-active flex cursor-pointer flex-col items-start rounded-xl px-2.5 py-2 text-left transition'
+                            : 'flex cursor-pointer flex-col items-start rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-left transition hover:border-white/25 hover:bg-white/10'
+                        }
+                      >
+                        <span
+                          className={`text-[10px] font-black tracking-wider uppercase ${
+                            active ? 'text-amber-200' : 'text-white/85'
+                          }`}
+                        >
+                          {m.title}
+                        </span>
+                        <span className="text-[9px] font-medium text-slate-400">{m.sub}</span>
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
-                    onClick={() => handleChangeMatchRules('deathmatch')}
+                    onClick={() => handleChangeMatchRules('crownrush')}
                     className={
-                      matchRules === 'deathmatch'
-                        ? 'cursor-pointer rounded-xl border border-cyan-300/80 bg-cyan-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(34,211,238,0.5)]'
-                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
+                      matchRules === 'crownrush'
+                        ? 'col-span-2 flex cursor-pointer items-center justify-between rounded-xl border border-yellow-300/90 bg-gradient-to-r from-amber-500/35 via-yellow-500/25 to-amber-500/35 px-3 py-2 text-left shadow-[0_0_20px_rgba(250,204,21,0.22)] transition'
+                        : 'col-span-2 flex cursor-pointer items-center justify-between rounded-xl border border-amber-300/30 bg-amber-500/10 px-3 py-2 text-left transition hover:border-amber-300/60 hover:bg-amber-500/18'
                     }
                   >
-                    Deathmatch
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('elimination')}
-                    className={
-                      matchRules === 'elimination'
-                        ? 'cursor-pointer rounded-xl border border-rose-300/80 bg-rose-500 py-2 text-[10px] font-black tracking-wider text-white uppercase shadow-[0_0_14px_rgba(244,63,94,0.5)]'
-                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
-                    }
-                  >
-                    Elimination
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('grandprix')}
-                    className={
-                      matchRules === 'grandprix'
-                        ? 'cursor-pointer rounded-xl border border-amber-200/80 bg-amber-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(251,191,36,0.5)]'
-                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
-                    }
-                  >
-                    Grand Prix
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeMatchRules('team4v4')}
-                    className={
-                      matchRules === 'team4v4'
-                        ? 'cursor-pointer rounded-xl border border-sky-200/80 bg-sky-400 py-2 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_14px_rgba(56,189,248,0.5)]'
-                        : 'cursor-pointer rounded-xl border border-white/12 bg-white/6 py-2 text-[10px] font-bold tracking-wider text-white/75 uppercase transition hover:bg-white/12'
-                    }
-                  >
-                    4v4 Team
+                    <div className="flex items-center gap-2">
+                      <TrophyIcon className="h-4 w-4 shrink-0 text-amber-300" />
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                          Crown Rush
+                        </span>
+                        <span className="text-[9px] font-medium text-amber-100/70">
+                          Hold crown · 60 pts · 3m
+                        </span>
+                      </div>
+                    </div>
+                    <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-slate-950 uppercase">
+                      New
+                    </span>
                   </button>
                 </div>
 
-                <p className="text-center text-[11px] font-semibold leading-snug text-slate-200">
-                  {modeDesc}
-                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenFriends}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-white/6 px-3 py-1.5 text-[10px] font-bold tracking-wider text-slate-200 uppercase transition hover:border-amber-300/50 hover:bg-white/12"
+                >
+                  <span>Friends Room</span>
+                  <span className="font-mono font-black text-amber-300">
+                    {gameMode === 'private' && roomCode ? `${roomCode} (${roomPlayers.length})` : 'Invite'}
+                  </span>
+                </button>
 
                 <button
                   type="button"
                   onClick={handlePlay}
-                  className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 py-3 text-slate-950 shadow-[0_10px_28px_rgba(251,191,36,0.5)] transition hover:brightness-110 active:scale-[0.98]"
+                  className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 py-3.5 text-slate-950 shadow-[0_12px_32px_rgba(245,158,11,0.45)] transition hover:brightness-110 active:scale-[0.98]"
                 >
-                  <span className="text-base font-black tracking-widest uppercase">PLAY</span>
-                  <span className="text-[9px] font-extrabold tracking-widest uppercase opacity-80">
-                    Auto-fills in 8s
+                  <span className="text-lg font-black tracking-[0.18em] uppercase">PLAY</span>
+                  <span className="text-[9px] font-extrabold tracking-widest uppercase opacity-75">
+                    {gameMode === 'private' && roomCode ? 'Ready · Private' : 'Quick Match · 8s'}
                   </span>
                 </button>
               </div>
@@ -1743,16 +1975,24 @@ export function App() {
               </span>
             </div>
 
-            {/* Portrait Mobile (< 768px): Clean Compact 2-Row Bottom Dock */}
+            {/* Portrait Mobile (< 768px): Clean Non-Overlapping 3-Row Bottom Dock */}
             <div className="pointer-events-auto flex w-full flex-col gap-1.5 md:hidden">
-              <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/15 bg-slate-950/80 p-1.5 text-white shadow-xl backdrop-blur-md">
+              <div className="aaa-hud-panel grid grid-cols-5 gap-1 rounded-2xl p-1.5 text-white">
                 <button
                   type="button"
                   onClick={() => setGarageTab('vehicles')}
                   className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/8 py-1 text-[9px] font-black uppercase"
                 >
-                  <KartMiniIcon className="h-3.5 w-3.5 text-cyan-300" />
+                  <KartMiniIcon className="h-3.5 w-3.5 text-amber-300" />
                   <span>Garage</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGarageTab('store')}
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/8 py-1 text-[9px] font-black uppercase"
+                >
+                  <StoreIcon className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Store</span>
                 </button>
                 <button
                   type="button"
@@ -1764,18 +2004,10 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setGarageTab('store')}
-                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-300/35 bg-amber-500/15 py-1 text-[9px] font-black text-amber-200 uppercase"
-                >
-                  <StoreIcon className="h-3.5 w-3.5 text-amber-300" />
-                  <span>Store</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setShowDailyModal(true)}
-                  className="touch-target-min relative flex flex-col items-center justify-center gap-0.5 rounded-xl border border-emerald-300/35 bg-emerald-500/15 py-1 text-[9px] font-black text-emerald-200 uppercase"
+                  className="touch-target-min relative flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/8 py-1 text-[9px] font-black uppercase"
                 >
-                  <CoinIcon className="h-3.5 w-3.5" />
+                  <CoinIcon className="h-3.5 w-3.5 text-amber-300" />
                   <span>Daily</span>
                   {dailyStatus.canClaim && (
                     <span className="absolute top-1 right-1 h-1.5 w-1.5 animate-ping rounded-full bg-amber-300" />
@@ -1784,37 +2016,46 @@ export function App() {
                 <button
                   type="button"
                   onClick={handleOpenFriends}
-                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl border border-cyan-300/35 bg-cyan-500/15 py-1 text-[9px] font-black text-cyan-100 uppercase"
+                  className="touch-target-min flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-300/35 bg-amber-500/15 py-1 text-[9px] font-black text-amber-100 uppercase"
                 >
-                  <WifiIcon className="h-3.5 w-3.5 text-cyan-300" />
-                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Invite'}</span>
+                  <WifiIcon className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{gameMode === 'private' && roomCode ? roomCode : 'Friends'}</span>
                 </button>
               </div>
 
-              <div className="flex flex-col gap-1.5 rounded-2xl border border-white/15 bg-slate-950/80 p-2 shadow-xl backdrop-blur-md">
-                <div className="grid grid-cols-4 gap-1">
-                  {(['deathmatch', 'elimination', 'grandprix', 'team4v4'] as const).map((m) => (
+              <div className="aaa-hud-panel flex flex-col gap-1.5 rounded-2xl p-2">
+                <div className="grid grid-cols-5 gap-1">
+                  {([
+                    { id: 'deathmatch', label: 'DM' },
+                    { id: 'elimination', label: 'Elim' },
+                    { id: 'grandprix', label: 'GP' },
+                    { id: 'team4v4', label: '4v4' },
+                    { id: 'crownrush', label: 'Crown' },
+                  ] as const).map((m) => (
                     <button
-                      key={m}
+                      key={m.id}
                       type="button"
-                      onClick={() => handleChangeMatchRules(m)}
+                      onClick={() => handleChangeMatchRules(m.id)}
                       className={
-                        matchRules === m
-                          ? 'touch-target-min truncate rounded-lg bg-cyan-400 px-1 py-1 text-[9px] font-black text-slate-950 uppercase'
-                          : 'touch-target-min truncate rounded-lg bg-white/8 px-1 py-1 text-[9px] font-bold text-white/75 uppercase'
+                        matchRules === m.id
+                          ? 'touch-target-min truncate rounded-lg border border-amber-300/80 bg-amber-400 px-1 py-1 text-[9px] font-black text-slate-950 uppercase'
+                          : 'touch-target-min truncate rounded-lg border border-white/10 bg-white/6 px-1 py-1 text-[9px] font-bold text-white/75 uppercase'
                       }
                     >
-                      {m === 'team4v4' ? '4v4' : m === 'grandprix' ? 'GP' : m === 'elimination' ? 'Elim' : 'DM'}
+                      {m.label}
                     </button>
                   ))}
                 </div>
+                <p className="truncate text-center text-[10px] font-medium text-slate-300">
+                  {modeDesc}
+                </p>
                 <button
                   type="button"
                   onClick={handlePlay}
-                  className="touch-target-min flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-400 via-yellow-300 to-cyan-300 py-2.5 text-slate-950 shadow-lg active:scale-95"
+                  className="touch-target-min flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-amber-100/90 bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 py-2.5 text-slate-950 shadow-lg active:scale-95"
                 >
-                  <span className="text-sm font-black tracking-widest uppercase">PLAY</span>
-                  <span className="text-[9px] font-extrabold uppercase opacity-80">· Auto-fills in 8s</span>
+                  <span className="text-sm font-black tracking-[0.16em] uppercase">PLAY</span>
+                  <span className="text-[9px] font-extrabold uppercase opacity-75">· 8s</span>
                 </button>
               </div>
             </div>
@@ -1825,229 +2066,332 @@ export function App() {
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
       {screen === 'playing' && (
         <>
-          {/* Subtle edge speed-lines vignette during Boost / Boost Pad */}
-          {isBoosting && !matchOver && (
-            <div
-              className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-200"
-              style={{
-                background:
-                  'radial-gradient(circle at center, transparent 58%, rgba(56, 189, 248, 0.22) 86%, rgba(250, 204, 21, 0.18) 100%)',
-              }}
-            />
-          )}
+          {/* Subtle warm edge speed streaks during Boost (non-occluding) */}
+          {isBoosting && !matchOver && <div className="boost-speed-streaks" />}
 
           {/* Minimal 2-second Kill-Cam Banner */}
           {killCamName && !matchOver && (
-            <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full border border-rose-400/75 bg-slate-950/90 px-4 py-1 text-xs font-black tracking-widest text-rose-200 uppercase shadow-2xl backdrop-blur-md">
+            <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full border border-rose-500/75 bg-slate-950/90 px-4 py-1 text-xs font-black tracking-widest text-rose-200 uppercase shadow-2xl backdrop-blur-md">
               KO&apos;D BY {killCamName}
             </div>
           )}
 
-          {/* Dismissible 3-second First-Match Control Strip */}
+          {/* Dismissible 3-second First-Match Control Strip (positioned below timer/sub-pill) */}
           {showCtrlHint && !matchOver && (
             <button
               type="button"
               onClick={() => setShowCtrlHint(false)}
-              className="fixed top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full border border-cyan-300/60 bg-slate-950/90 px-4 py-1.5 text-[10px] font-black tracking-wider text-cyan-100 uppercase shadow-2xl backdrop-blur-md"
+              className="aaa-hud-panel fixed top-[5.25rem] left-1/2 z-30 -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full px-4 py-1.5 text-[10px] font-black tracking-wider text-amber-100 uppercase"
             >
               {isTouchDevice
                 ? 'Left Joystick: Steer/Drive · Right: Fire/Boost'
-                : 'WASD / Arrows: Drive · Click / F / Space: Fire & Drift'}
+                : 'WASD / Arrows: Drive · Space: Drift · F / Click: Fire'}
             </button>
           )}
-          {/* Top-Left Cluster: ALIVE pill + Online signal + Mode badge + Mute button */}
+
+          {/* Unified 3-Column Non-Overlapping Top HUD Bar (Safe-Area Aware) */}
           <div
-            className="fixed top-2.5 left-2.5 z-20 flex flex-col items-start gap-1.5 sm:top-3.5 sm:left-3.5"
-            style={{ paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)' }}
+            className="pointer-events-none fixed inset-x-0 top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3.5"
+            style={{
+              paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+              paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+              paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
+            }}
           >
-            <div className="flex items-center gap-1.5">
-              <div className="flex items-center gap-1.5 rounded-xl border border-white/25 bg-slate-900/75 px-2.5 py-1 text-[11px] font-black tracking-wider text-white shadow-lg backdrop-blur-md sm:px-3 sm:py-1.5 sm:text-xs">
-                <span className="font-mono">
-                  ALIVE: {aliveCount}/{totalCount}
+            {/* Top-Left Column: Compact ALIVE Counter + Optional Weather & Kill Feed (Desktop) */}
+            <div className="flex min-w-0 flex-col items-start justify-self-start gap-1.5">
+              <div className="aaa-hud-panel flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-black tracking-wider text-white sm:px-3 sm:text-xs">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
+                <span className="whitespace-nowrap font-mono tabular-nums">
+                  {aliveCount}/{totalCount}
+                  <span className="hidden sm:inline"> ALIVE</span>
                 </span>
                 <WifiIcon
                   className={
                     connectionStatus === 'online'
-                      ? 'h-3.5 w-3.5 text-emerald-400'
-                      : 'h-3.5 w-3.5 text-emerald-400/75'
+                      ? 'h-3.5 w-3.5 shrink-0 text-amber-300'
+                      : 'h-3.5 w-3.5 shrink-0 text-slate-400'
                   }
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/25 bg-slate-900/75 text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 sm:h-8 sm:w-8"
-              >
-                {muted ? (
-                  <VolumeOffIcon className="h-3.5 w-3.5 text-rose-300" />
-                ) : (
-                  <VolumeOnIcon className="h-3.5 w-3.5 text-emerald-300" />
-                )}
-              </button>
-              <VoiceChatControl
-                snapshot={voiceSnapshot}
-                onToggleMic={() => void voiceChatRef.current?.toggleMic()}
-                onToggleDeafen={() => voiceChatRef.current?.toggleDeafen()}
-                onToggleMutePeer={(peerId) => voiceChatRef.current?.toggleMutePeer(peerId)}
-                onReportPeer={(peerId) => voiceChatRef.current?.reportPeer(peerId)}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !weatherAuto;
-                setWeatherAuto(next);
-                controllerRef.current?.setWeatherAutoCycle(next);
-              }}
-              title="Toggle Auto Weather Cycle"
-              className="hidden cursor-pointer items-center gap-1 rounded-lg border border-white/20 bg-slate-900/75 px-2 py-0.5 text-[9px] font-black tracking-[0.12em] text-sky-200 uppercase shadow backdrop-blur-md transition hover:border-cyan-300/60 sm:flex"
-            >
-              <WeatherIcon type={activeWeather} className="h-3 w-3 text-cyan-200" />
-              <span>
-                {activeWeather === 'EVENING'
-                  ? 'SUNSET'
-                  : activeWeather === 'RAIN'
-                    ? 'RAIN MIST'
-                    : activeWeather === 'MORNING'
-                      ? 'CLEAR DAY'
-                      : activeWeather}
-              </span>
-              <span className="rounded bg-white/10 px-1 text-[8px] text-amber-200">
-                {weatherAuto ? 'AUTO' : 'LOCK'}
-              </span>
-            </button>
 
-            {/* Subtle Kill Feed (desktop/tablet only) */}
-            {killFeed.length > 0 && (
-              <div className="pointer-events-none mt-1 hidden flex-col gap-1 md:flex">
-                {killFeed.map((item) => (
-                  <div
-                    key={item.id}
-                    className={
-                      item.involvesPlayer
-                        ? 'flex items-center gap-1.5 rounded-lg border border-cyan-300/45 bg-slate-900/75 px-2.5 py-1 text-[10px] font-semibold text-cyan-100 shadow backdrop-blur-sm'
-                        : 'flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-900/55 px-2.5 py-0.5 text-[10px] font-medium text-white/85 shadow backdrop-blur-sm'
-                    }
-                  >
-                    <WeaponIcon type={item.weapon} className="h-3.5 w-3.5 shrink-0" />
-                    <span>{item.text}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Top-Center Cluster: Bold Timer badge + ROOM: XXXX / PUBLIC sub-pill */}
-          <div
-            className="pointer-events-none fixed top-2.5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 sm:top-3.5"
-            style={{ paddingTop: 'env(safe-area-inset-top)' }}
-          >
-            <div
-              className={
-                isOverdrive || timerUrgent
-                  ? 'animate-overdrive-timer rounded-xl border border-amber-300/90 bg-gradient-to-r from-amber-600/85 via-orange-600/85 to-amber-600/85 px-4 py-1 font-mono text-lg font-black tracking-wider text-yellow-100 backdrop-blur-md sm:px-5 sm:py-1.5 sm:text-xl'
-                  : 'rounded-xl border border-white/25 bg-slate-900/75 px-4 py-1 font-mono text-lg font-black tracking-wider text-white shadow-lg backdrop-blur-md sm:px-5 sm:py-1.5 sm:text-xl'
-              }
-            >
-              {formatTime(timeRemaining)}
-            </div>
-            {(gameMode === 'private' && roomCode) ? (
-              <div className="rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md">
-                ROOM: {roomCode}
-              </div>
-            ) : (
-              <div className="hidden rounded-md border border-white/20 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-[0.16em] text-slate-200 uppercase shadow backdrop-blur-md sm:block">
-                PUBLIC
-              </div>
-            )}
-            {matchRules === 'team4v4' && (
-              <div className="flex items-center gap-2 rounded-full border border-white/25 bg-slate-900/80 px-3 py-0.5 font-mono text-[10px] font-black shadow backdrop-blur-md sm:text-xs">
-                <span className="text-sky-300">BLUE {blueScore}</span>
-                <span className="text-white/40">:</span>
-                <span className="text-rose-400">{redScore} RED</span>
-              </div>
-            )}
-            {matchRules === 'elimination' && zoneShrinking && !matchOver && (
-              <span className="animate-pulse flex items-center gap-1 rounded-full border border-rose-300/70 bg-rose-600/85 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-white uppercase shadow">
-                <WarningIcon className="h-3 w-3" />
-                <span>{outsideZone ? 'RETURN TO ZONE!' : 'Zone Shrinking'}</span>
-              </span>
-            )}
-            {isOverdrive && !matchOver && (
-              <span className="flex items-center gap-1 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[9px] font-black tracking-[0.18em] text-slate-950 uppercase shadow">
-                <BoltIcon className="h-3 w-3" />
-                <span>Overdrive</span>
-              </span>
-            )}
-          </div>
-
-          {/* Top-Right Cluster: Direct Exit-to-Lobby button + Settings Gear + Circular Radar Mini-Map */}
-          <div
-            className="fixed top-2.5 right-2.5 z-20 flex items-start gap-1.5 sm:top-3.5 sm:right-3.5 sm:gap-2"
-            style={{ paddingTop: 'env(safe-area-inset-top)', paddingRight: 'env(safe-area-inset-right)' }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setShowSettingsMenu(false);
-                handleReturnToMenu();
-              }}
-              aria-label="Exit to Lobby"
-              className="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-rose-300/45 bg-rose-500/25 px-2.5 text-[10px] font-black tracking-wider text-rose-100 uppercase shadow-lg backdrop-blur-md transition hover:bg-rose-500/45 active:scale-95 sm:h-9 sm:px-3 sm:text-[11px]"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3.5 w-3.5 shrink-0">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-              <span>Lobby</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSettingsMenu((s) => !s)}
-              aria-label="Settings"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/25 bg-slate-900/75 text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 sm:h-9 sm:w-9"
-            >
-              <SettingsIcon className="h-4 w-4" />
-            </button>
-            <div className="pointer-events-none hidden md:block">
-              <MiniMap getState={getMiniMapState} size={108} />
-            </div>
-          </div>
-
-          {/* Quick Settings Popover (triggered by gear icon) */}
-          {showSettingsMenu && (
-            <div className="fixed top-14 right-3 z-30 flex w-48 flex-col gap-2 rounded-2xl border border-white/25 bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur-md">
-              <div className="flex items-center justify-between text-[10px] font-black tracking-widest text-sky-200 uppercase">
-                <span>Coins</span>
-                <span className="flex items-center gap-1 font-mono text-amber-300">
-                  <CoinIcon className="h-3.5 w-3.5" />
-                  {profile.coins}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold transition hover:bg-white/15"
-              >
-                <span>Audio</span>
-                <span className={muted ? 'text-rose-300' : 'text-emerald-300'}>
-                  {muted ? 'Muted' : 'On'}
-                </span>
-              </button>
               <button
                 type="button"
                 onClick={() => {
-                  setShowSettingsMenu(false);
-                  handleReturnToMenu();
+                  const next = !weatherAuto;
+                  setWeatherAuto(next);
+                  controllerRef.current?.setWeatherAutoCycle(next);
                 }}
-                className="w-full cursor-pointer rounded-xl bg-rose-500/85 py-2 text-xs font-black tracking-wider text-white uppercase shadow transition hover:bg-rose-500"
+                title="Toggle Auto Weather Cycle"
+                className="pointer-events-auto aaa-hud-panel hidden cursor-pointer items-center gap-1.5 rounded-lg px-2 py-0.5 text-[9px] font-black tracking-[0.12em] text-slate-200 uppercase transition hover:border-amber-300/60 sm:flex"
               >
-                Exit to Menu
+                <WeatherIcon type={activeWeather} className="h-3 w-3 text-amber-200" />
+                <span>
+                  {activeWeather === 'EVENING'
+                    ? 'SUNSET'
+                    : activeWeather === 'RAIN'
+                      ? 'RAIN'
+                      : activeWeather === 'MORNING'
+                        ? 'DAY'
+                        : activeWeather}
+                </span>
+                <span className="rounded bg-white/10 px-1 text-[8px] text-amber-200">
+                  {weatherAuto ? 'AUTO' : 'LOCK'}
+                </span>
               </button>
+
+              {killFeed.length > 0 && (
+                <div className="pointer-events-none mt-0.5 hidden flex-col gap-1 md:flex">
+                  {killFeed.map((item) => (
+                    <div
+                      key={item.id}
+                      className={
+                        item.involvesPlayer
+                          ? 'aaa-hud-panel-active flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10px] font-semibold text-amber-100'
+                          : 'aaa-hud-panel flex items-center gap-1.5 rounded-lg px-2.5 py-0.5 text-[10px] font-medium text-white/85'
+                      }
+                    >
+                      <WeaponIcon type={item.weapon} className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate max-w-[14rem]">{item.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
+
+            {/* Top-Center Column: Clean Timer + Single Contextual Sub-Pill */}
+            <div className="flex flex-col items-center justify-self-center gap-1">
+              <div
+                className={
+                  isOverdrive || timerUrgent
+                    ? 'animate-overdrive-timer rounded-xl border border-amber-300/90 bg-gradient-to-r from-amber-600/85 via-orange-600/85 to-amber-600/85 px-3.5 py-1 font-mono text-base font-black tracking-wider text-yellow-100 backdrop-blur-md sm:px-5 sm:py-1.5 sm:text-xl'
+                    : 'aaa-hud-panel rounded-xl px-3.5 py-1 font-mono text-base font-black tracking-wider text-white sm:px-5 sm:py-1.5 sm:text-xl'
+                }
+              >
+                {formatTime(timeRemaining)}
+              </div>
+
+              {matchRules === 'team4v4' ? (
+                <div className="aaa-hud-panel flex items-center gap-2 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-black sm:text-xs">
+                  <span className="text-sky-300">B {blueScore}</span>
+                  <span className="text-white/35">:</span>
+                  <span className="text-rose-400">{redScore} R</span>
+                </div>
+              ) : matchRules === 'crownrush' ? (
+                <div className="aaa-hud-panel-active flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[9px] font-black text-amber-200 sm:text-[11px]">
+                  <span className="inline-block h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(250,204,21,0.9)]" />
+                  {crownHolderIsPlayer ? (
+                    <span className="text-yellow-200">
+                      YOU {playerCrownPoints}/{crownTargetPoints}
+                    </span>
+                  ) : crownHolderName ? (
+                    <span>
+                      {crownHolderName} {crownHolderPoints}/{crownTargetPoints} · YOU {playerCrownPoints}
+                    </span>
+                  ) : (
+                    <span>
+                      CROWN OPEN · YOU {playerCrownPoints}/{crownTargetPoints}
+                    </span>
+                  )}
+                </div>
+              ) : gameMode === 'private' && roomCode ? (
+                <div className="aaa-hud-panel rounded-md px-2 py-0.5 font-mono text-[9px] font-black tracking-[0.14em] text-amber-200 uppercase">
+                  {roomCode}
+                </div>
+              ) : (
+                <div className="aaa-hud-panel hidden rounded-md px-2 py-0.5 font-mono text-[9px] font-black tracking-[0.14em] text-slate-300 uppercase sm:block">
+                  PUBLIC
+                </div>
+              )}
+
+              {zoneShrinking && !matchOver && (
+                <span
+                  className={
+                    outsideZone
+                      ? 'animate-pulse flex items-center gap-1 rounded-full border border-rose-300 bg-rose-600 px-2.5 py-0.5 text-[9px] font-black tracking-[0.14em] text-white uppercase shadow-[0_0_14px_rgba(225,29,72,0.8)]'
+                      : 'flex items-center gap-1 rounded-full border border-rose-400/75 bg-rose-600/80 px-2.5 py-0.5 text-[9px] font-black tracking-[0.14em] text-white uppercase shadow'
+                  }
+                >
+                  <WarningIcon className="h-3 w-3" />
+                  <span>{outsideZone ? 'RETURN TO ZONE!' : 'DANGER ZONE'}</span>
+                </span>
+              )}
+              {liveKillStreak >= 2 && !matchOver && (
+                <span className="rounded-full border border-amber-300/80 bg-amber-500/25 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-amber-200 uppercase backdrop-blur-sm">
+                  STREAK ×{liveKillStreak}
+                </span>
+              )}
+              {isOverdrive && !matchOver && (
+                <span className="flex items-center gap-1 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-slate-950 uppercase shadow">
+                  <BoltIcon className="h-3 w-3" />
+                  <span>Overdrive</span>
+                </span>
+              )}
+            </div>
+
+            {/* Top-Right Column: Single Non-Overlapping Button Row + Stacked MiniMap & Settings Popover */}
+            <div className="pointer-events-auto relative flex flex-col items-end justify-self-end gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <VoiceChatControl
+                  snapshot={voiceSnapshot}
+                  alignRight
+                  compact
+                  onToggleMic={() => void voiceChatRef.current?.toggleMic()}
+                  onToggleDeafen={() => voiceChatRef.current?.toggleDeafen()}
+                  onToggleMutePeer={(peerId) => voiceChatRef.current?.toggleMutePeer(peerId)}
+                  onReportPeer={(peerId) => voiceChatRef.current?.reportPeer(peerId)}
+                />
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                  className="aaa-hud-panel flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition hover:border-amber-300/60 active:scale-95"
+                >
+                  {muted ? (
+                    <VolumeOffIcon className="h-3.5 w-3.5 text-rose-400" />
+                  ) : (
+                    <VolumeOnIcon className="h-3.5 w-3.5 text-amber-300" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSettingsMenu((s) => !s)}
+                  aria-label="Settings"
+                  className={
+                    showSettingsMenu
+                      ? 'aaa-hud-panel-active flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-amber-200 transition active:scale-95'
+                      : 'aaa-hud-panel flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition hover:border-amber-300/60 active:scale-95'
+                  }
+                >
+                  <SettingsIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingsMenu(false);
+                    handleReturnToMenu();
+                  }}
+                  aria-label="Exit to Lobby"
+                  title="Exit to Lobby"
+                  className="aaa-hud-panel flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border-rose-400/45 bg-rose-950/60 px-2 text-[10px] font-black tracking-wider text-rose-100 uppercase transition hover:bg-rose-600/60 active:scale-95 sm:px-2.5"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3.5 w-3.5 shrink-0">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                  <span className="hidden sm:inline">Lobby</span>
+                </button>
+              </div>
+
+              {/* MiniMap stacked cleanly BELOW the button row (zero overlap!) */}
+              <div className="pointer-events-none hidden md:block">
+                <MiniMap getState={getMiniMapState} size={102} />
+              </div>
+
+              {/* Settings Popover anchored directly beneath the top-right button row */}
+              {showSettingsMenu && (
+                <div className="aaa-hud-panel absolute top-10 right-0 z-50 flex w-52 flex-col gap-2 rounded-2xl p-3 text-white shadow-2xl">
+                  <div className="flex items-center justify-between text-[10px] font-black tracking-widest text-amber-200 uppercase">
+                    <span>Coins</span>
+                    <span className="flex items-center gap-1 font-mono text-amber-300">
+                      <CoinIcon className="h-3.5 w-3.5" />
+                      {profile.coins}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-xs font-bold transition hover:bg-white/14"
+                  >
+                    <span>Audio</span>
+                    <span className={muted ? 'text-rose-300' : 'text-amber-300'}>
+                      {muted ? 'Muted' : 'On'}
+                    </span>
+                  </button>
+                  <label className="flex flex-col gap-1 px-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                    <span className="flex justify-between">
+                      <span>Music</span>
+                      <span className="font-mono text-white">{Math.round(musicVol * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(musicVol * 100)}
+                      onChange={(e) => handleMusicVolChange(Number(e.target.value) / 100)}
+                      className="h-1.5 w-full cursor-pointer accent-amber-400"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 px-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                    <span className="flex justify-between">
+                      <span>SFX</span>
+                      <span className="font-mono text-white">{Math.round(sfxVol * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(sfxVol * 100)}
+                      onChange={(e) => handleSfxVolChange(Number(e.target.value) / 100)}
+                      className="h-1.5 w-full cursor-pointer accent-amber-400"
+                    />
+                  </label>
+                  <div className="flex flex-col gap-1 px-1 text-[10px] font-black tracking-wider text-amber-200 uppercase">
+                    <span>Graphics</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['low', 'medium', 'high'] as const).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => handleQualityChange(lvl)}
+                          className={
+                            quality === lvl
+                              ? 'cursor-pointer rounded-md border border-amber-300/80 bg-amber-400 py-1 text-[9px] font-black text-slate-950 uppercase'
+                              : 'cursor-pointer rounded-md border border-white/15 bg-white/8 py-1 text-[9px] font-bold text-slate-200 uppercase hover:bg-white/16'
+                          }
+                        >
+                          {lvl === 'medium' ? 'Med' : lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleCameraShake}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-xs font-bold transition hover:bg-white/14"
+                  >
+                    <span>Camera Shake</span>
+                    <span className={cameraShakeEnabled ? 'text-amber-300' : 'text-slate-400'}>
+                      {cameraShakeEnabled ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !weatherAuto;
+                      setWeatherAuto(next);
+                      controllerRef.current?.setWeatherAutoCycle(next);
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-xs font-bold transition hover:bg-white/14"
+                  >
+                    <span>Weather Cycle</span>
+                    <span className="text-amber-300">{weatherAuto ? 'Auto' : 'Locked'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      handleReturnToMenu();
+                    }}
+                    className="w-full cursor-pointer rounded-xl border border-rose-400/50 bg-rose-600/80 py-2 text-xs font-black tracking-wider text-white uppercase shadow transition hover:bg-rose-500"
+                  >
+                    Exit to Lobby
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Respawn overlay (Deathmatch) OR Spectator Controls (Elimination) */}
           {!alive && !matchOver && matchRules === 'deathmatch' && (
@@ -2131,10 +2475,10 @@ export function App() {
                 </div>
               )}
 
-              <div className="flex w-full flex-col gap-1.5 rounded-2xl border border-white/25 bg-slate-900/80 p-2 text-white shadow-[0_10px_32px_rgba(2,6,23,0.65)] backdrop-blur-md sm:gap-2 sm:p-2.5">
+              <div className="aaa-hud-panel flex w-full flex-col gap-1.5 rounded-xl p-2 text-white sm:gap-2 sm:p-2.5">
                 {/* Top Row: HP label + 10-Block Segmented Health Bar + numeric HP */}
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black tracking-widest text-white/85 uppercase">
+                  <span className="text-[10px] font-black tracking-widest text-amber-200/85 uppercase">
                     HP
                   </span>
                   <div className="grid flex-1 grid-cols-10 gap-1">
@@ -2143,56 +2487,56 @@ export function App() {
                       const filled = hp >= threshold - 4;
                       const segColor =
                         hpPct > 55
-                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.65)]'
+                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.5)]'
                           : hpPct > 28
-                            ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.65)]'
-                            : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.65)]';
+                            ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.5)]'
+                            : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.55)]';
                       return (
                         <span
                           key={idx}
-                          className={`h-2.5 rounded-sm transition-colors duration-100 ${
-                            filled ? segColor : 'bg-white/12'
+                          className={`h-2 rounded-[2px] transition-colors duration-100 ${
+                            filled ? segColor : 'bg-white/10'
                           }`}
                         />
                       );
                     })}
                   </div>
-                  <span className="font-mono text-[10px] font-black text-white sm:text-[11px]">
+                  <span className="font-mono text-[10px] font-black tabular-nums text-white sm:text-[11px]">
                     {Math.round(hp)}/{maxHp}
                   </span>
                 </div>
 
-                {/* Bottom Row: Glowing Cyan Active Weapon Box + Square Stealth HIDDEN Badge */}
+                {/* Bottom Row: Tactical Active Weapon Box + Stealth HIDDEN Badge */}
                 <div className="flex items-stretch gap-2">
                   {weapon ? (
                     <div
                       key={weaponPopKey}
-                      className="animate-weapon-pop flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-cyan-400/75 bg-slate-950/65 px-2.5 py-1.5 shadow-[0_0_16px_rgba(34,211,238,0.28)]"
+                      className="animate-weapon-pop aaa-hud-panel-active flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-1.5"
                     >
                       <WeaponIcon type={weapon.type} className="h-7 w-7 shrink-0" />
                       <div className="flex min-w-0 flex-1 flex-col leading-tight">
-                        <span className="truncate text-[10px] font-black tracking-wider text-white uppercase sm:text-[11px]">
+                        <span className="truncate text-[10px] font-black tracking-wider text-amber-100 uppercase sm:text-[11px]">
                           {getWeaponDisplayName(weapon.type)}
                         </span>
-                        <span className="font-mono text-[10px] font-bold text-cyan-200">
+                        <span className="font-mono text-[10px] font-bold tabular-nums text-amber-300/90">
                           {weapon.ammo < 0 ? 'AMMO: INF' : `AMMO: ${weapon.ammo}/${weapon.maxAmmo}`}
                         </span>
                       </div>
                     </div>
                   ) : shieldTimer > 0 ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-cyan-300/85 bg-cyan-950/65 px-2.5 py-1.5 shadow-[0_0_16px_rgba(34,211,238,0.35)]">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-cyan-300/75 bg-cyan-950/75 px-2.5 py-1.5 shadow-[0_0_16px_rgba(34,211,238,0.28)]">
                       <WeaponIcon type="ice" className="h-7 w-7 shrink-0" />
                       <div className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="truncate text-[10px] font-black tracking-wider text-cyan-100 uppercase">
                           SHIELD ACTIVE
                         </span>
-                        <span className="font-mono text-[10px] font-bold text-cyan-200">
+                        <span className="font-mono text-[10px] font-bold tabular-nums text-cyan-200">
                           {shieldTimer.toFixed(1)}s LEFT
                         </span>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/15 bg-slate-950/45 px-2.5 py-1.5 text-white/65">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-white/12 bg-black/40 px-2.5 py-1.5 text-white/65">
                       <CrateIcon className="h-6 w-6 shrink-0 text-amber-300/80" />
                       <div className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="truncate text-[10px] font-black tracking-wider uppercase">
@@ -2209,8 +2553,8 @@ export function App() {
                   <div
                     className={
                       isHidden
-                        ? 'flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-emerald-300/85 bg-emerald-500/25 px-1 py-1 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.45)]'
-                        : 'flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-white/15 bg-slate-950/45 px-1 py-1 text-white/40'
+                        ? 'flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-emerald-400/75 bg-emerald-950/70 px-1 py-1 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.35)]'
+                        : 'flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-white/12 bg-black/40 px-1 py-1 text-white/35'
                     }
                   >
                     <LeafIcon className="h-4 w-4" />
@@ -2446,8 +2790,58 @@ export function App() {
       {screen !== 'playing' && <FunPanel />}
 
       {matchOver && screen === 'playing' && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90dvh] w-[min(92vw,22rem)] flex-col items-center gap-3.5 overflow-y-auto rounded-[var(--ui-radius)] border border-white/50 bg-slate-900/90 p-5 text-white shadow-2xl">
+        <div
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-end p-3 sm:items-end sm:justify-center sm:p-5"
+          style={{
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+          }}
+        >
+          {/* Slow-Mo Winning Moment Replay Bar (top-left, unobstructed 3D viewport!) */}
+          {replayActive && (
+            <div className="pointer-events-auto fixed top-3 left-3 z-30 flex items-center gap-2 rounded-2xl border border-amber-300/60 bg-slate-950/78 px-3 py-2 text-white shadow-xl backdrop-blur-md">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] font-black tracking-widest text-amber-200 uppercase">
+                  Slow-Mo Replay · 0.35x
+                </span>
+                <div className="h-1 w-28 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-amber-400 transition-all duration-75"
+                    style={{ width: `${Math.round(replayProgress * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = controllerRef.current?.toggleReplayPause() ?? false;
+                  setReplayPaused(p);
+                }}
+                className="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-[9px] font-black uppercase hover:bg-white/20"
+              >
+                {replayPaused ? 'Play' : 'Pause'}
+              </button>
+              <button
+                type="button"
+                aria-label="Restart replay"
+                onClick={() => {
+                  controllerRef.current?.restartReplay();
+                  setReplayPaused(false);
+                }}
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-amber-300/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/35"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          <div className="pointer-events-auto flex max-h-[54dvh] w-full flex-col items-center gap-3 overflow-y-auto rounded-[var(--ui-radius)] border border-white/35 bg-slate-950/82 p-4 text-white shadow-2xl backdrop-blur-md sm:max-h-[88dvh] sm:w-[min(92vw,22.5rem)] sm:p-5">
             <div className="text-xs font-black tracking-widest text-amber-300 uppercase">
               Match Over · {getMapById(activeMapId).name}
             </div>
@@ -2471,7 +2865,9 @@ export function App() {
               </div>
               <div className="mt-1 flex items-center justify-center gap-2 text-sm font-semibold text-cyan-200">
                 <span>
-                  {matchOver.winnerKills} {matchOver.winnerKills === 1 ? 'Kill' : 'Kills'}
+                  {matchOver.mode === 'crownrush'
+                    ? `${matchOver.winnerPoints ?? 0}/60 PTS · ${matchOver.winnerKills} KOs`
+                    : `${matchOver.winnerKills} ${matchOver.winnerKills === 1 ? 'Kill' : 'Kills'}`}
                 </span>
                 <span className="text-white/30">·</span>
                 <span className="flex items-center gap-1 text-amber-300">
@@ -2521,7 +2917,9 @@ export function App() {
                     />
                     <span>{entry.name}</span>
                   </div>
-                  <span className="font-mono font-bold text-amber-300">{entry.kills}</span>
+                  <span className="font-mono font-bold text-amber-300">
+                    {matchOver.mode === 'crownrush' ? `${entry.points ?? 0} PTS` : entry.kills}
+                  </span>
                 </div>
               ))}
             </div>
@@ -2557,7 +2955,9 @@ export function App() {
                         ? 'Elimination'
                         : matchRules === 'grandprix'
                           ? 'Grand Prix'
-                          : 'Deathmatch';
+                          : matchRules === 'crownrush'
+                            ? 'Crown Rush'
+                            : 'Deathmatch';
                   const inviteUrl = roomCode
                     ? `${window.location.origin}/?room=${roomCode}`
                     : window.location.origin;

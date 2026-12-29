@@ -9,6 +9,7 @@ function toServerMode(rules: MatchRules): string {
   if (rules === 'elimination') return 'ELIMINATION';
   if (rules === 'grandprix') return 'GRANDPRIX';
   if (rules === 'team4v4') return 'TEAM4V4';
+  if (rules === 'crownrush') return 'CROWNRUSH';
   return 'DEATHMATCH';
 }
 
@@ -263,7 +264,9 @@ export function MatchmakingOverlay({
                   ? '4v4 Team'
                   : matchRules === 'grandprix'
                     ? 'Grand Prix'
-                    : 'Deathmatch'}
+                    : matchRules === 'crownrush'
+                      ? 'Crown Rush'
+                      : 'Deathmatch'}
             </span>
           </div>
         </div>

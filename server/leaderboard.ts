@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 
-export type ScoreMode = 'deathmatch' | 'elimination' | 'f1' | '4v4';
+export type ScoreMode = 'deathmatch' | 'elimination' | 'f1' | '4v4' | 'crownrush';
 export type LeaderboardPeriod = 'daily' | 'weekly' | 'lifetime';
 
 export interface MatchScoreRecord {
@@ -26,7 +26,7 @@ export interface LeaderboardEntryRow {
   matches_played: number;
 }
 
-const VALID_MODES = new Set<ScoreMode>(['deathmatch', 'elimination', 'f1', '4v4']);
+const VALID_MODES = new Set<ScoreMode>(['deathmatch', 'elimination', 'f1', '4v4', 'crownrush']);
 const MAX_MEMORY_SCORES = 500;
 const memoryScores: MatchScoreRecord[] = [];
 

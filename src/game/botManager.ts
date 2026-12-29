@@ -238,7 +238,8 @@ export class BotManager {
     activeBoxes: MysteryBox[],
     dt: number,
     healthBoxes: HealthBox[] = [],
-    playerKills = 0
+    playerKills = 0,
+    crownRush?: { active: boolean; x: number; z: number; holderId: string | null }
   ): KartInput {
     const bot = this.bots.get(botId);
     if (!bot || !kart.alive) {
@@ -315,9 +316,76 @@ export class BotManager {
       }
     }
 
-    if (seekingHealth) {
+    // Crown Rush objective AI:
+    // - Loose crown: race straight to pick it up
+    // - Bot holds crown: evade nearest enemy & keep weaving toward open space
+    // - Another kart holds crown: hunt the holder & fire to make them drop it
+    let crownObjective = false;
+    if (crownRush?.active && !seekingHealth) {
+      if (!crownRush.holderId) {
+        aimTargetX = crownRush.x;
+        aimTargetZ = crownRush.z;
+        crownObjective = true;
+        // Opportunistic shot if rival is blocking the way
+        if (kart.weapon && nearestEnemy && nearestEnemyDist < 20) {
+          const angleToEnemy = wrapAngle(
+            Math.atan2(nearestEnemy.x - kart.x, nearestEnemy.z - kart.z) - kart.heading
+          );
+          if (Math.abs(angleToEnemy) < 0.25 && bot.aiFireDelay <= 0) {
+            wantFire = true;
+            bot.aiFireDelay = 0.9 * fireDelayMult;
+          }
+        }
+      } else if (crownRush.holderId === kart.id) {
+        crownObjective = true;
+        if (nearestEnemy) {
+          // Steer away from nearest hunter while staying near playable ring
+          const awayX = kart.x - nearestEnemy.x;
+          const awayZ = kart.z - nearestEnemy.z;
+          const awayLen = Math.hypot(awayX, awayZ) || 1;
+          aimTargetX = Math.max(-58, Math.min(58, kart.x + (awayX / awayLen) * 26));
+          aimTargetZ = Math.max(-58, Math.min(58, kart.z + (awayZ / awayLen) * 26));
+          if (kart.weapon && nearestEnemyDist < 24) {
+            const angleToEnemy = wrapAngle(
+              Math.atan2(nearestEnemy.x - kart.x, nearestEnemy.z - kart.z) - kart.heading
+            );
+            if (Math.abs(angleToEnemy) < 0.28 && bot.aiFireDelay <= 0) {
+              wantFire = true;
+              bot.aiFireDelay = 1.0 * fireDelayMult;
+            }
+          }
+        } else {
+          bot.waypointTimer -= dt;
+          if (bot.waypointTimer <= 0 || Math.hypot(bot.targetX - kart.x, bot.targetZ - kart.z) < 8) {
+            const nextWp = this.pickWaypoint();
+            bot.targetX = nextWp.targetX;
+            bot.targetZ = nextWp.targetZ;
+            bot.waypointTimer = 2.6;
+          }
+          aimTargetX = bot.targetX;
+          aimTargetZ = bot.targetZ;
+        }
+      } else {
+        const holder = allKarts.find((k) => k.id === crownRush.holderId && k.alive);
+        if (holder) {
+          crownObjective = true;
+          aimTargetX = holder.x;
+          aimTargetZ = holder.z;
+          const holderDist = Math.hypot(holder.x - kart.x, holder.z - kart.z);
+          const angleToHolder = wrapAngle(
+            Math.atan2(holder.x - kart.x, holder.z - kart.z) - kart.heading
+          );
+          if (kart.weapon && holderDist < 34 && Math.abs(angleToHolder) < 0.26 && bot.aiFireDelay <= 0) {
+            wantFire = true;
+            bot.aiFireDelay = (1.1 + Math.random() * 0.5) * fireDelayMult;
+          }
+        }
+      }
+    }
+
+    if (crownObjective || seekingHealth) {
       // Allow opportunistic shot if an enemy is right in front while heading to heal
-      if (kart.weapon && nearestEnemy && nearestEnemyDist < 22) {
+      if (seekingHealth && kart.weapon && nearestEnemy && nearestEnemyDist < 22) {
         const angleToEnemy = wrapAngle(
           Math.atan2(nearestEnemy.x - kart.x, nearestEnemy.z - kart.z) - kart.heading
         );

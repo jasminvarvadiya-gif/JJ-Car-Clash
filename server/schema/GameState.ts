@@ -1,6 +1,6 @@
 import { MapSchema, Schema, type } from '@colyseus/schema';
 
-export type ServerMatchMode = 'DEATHMATCH' | 'ELIMINATION' | 'GRANDPRIX' | 'TEAM4V4';
+export type ServerMatchMode = 'DEATHMATCH' | 'ELIMINATION' | 'GRANDPRIX' | 'TEAM4V4' | 'CROWNRUSH';
 export type ServerMatchPhase = 'LOBBY' | 'PLAYING' | 'ENDED';
 
 export class PlayerState extends Schema {
@@ -15,6 +15,7 @@ export class PlayerState extends Schema {
   @type('number') hp: number = 100;
   @type('number') kills: number = 0;
   @type('number') deaths: number = 0;
+  @type('number') crownPoints: number = 0;
   @type('boolean') alive: boolean = true;
   @type('boolean') isBot: boolean = false;
   @type('boolean') isHiddenInGrass: boolean = false;
@@ -36,4 +37,9 @@ export class GameState extends Schema {
   @type('number') safeZoneRadius: number = 104;
   @type('string') weather: string = 'MORNING';
   @type('string') mapId: string = 'alpine';
+  @type('string') crownHolderId: string = '';
+  @type('number') crownX: number = 0;
+  @type('number') crownY: number = 1.8;
+  @type('number') crownZ: number = 0;
+  @type('boolean') crownDropped: boolean = false;
 }

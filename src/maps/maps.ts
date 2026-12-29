@@ -1,6 +1,22 @@
 import * as THREE from 'three';
 import type { ArenaObstacle } from '../game/kart';
 import type { WeatherType } from '../game/weather';
+import {
+  createBarkPBR,
+  createConcretePBR,
+  createRockPBR,
+  type PBRTextureSet,
+} from '../game/textures';
+
+let cachedConcretePBR: PBRTextureSet | null = null;
+let cachedRockPBR: PBRTextureSet | null = null;
+let cachedBarkPBR: PBRTextureSet | null = null;
+function getMapPBRs() {
+  if (!cachedConcretePBR) cachedConcretePBR = createConcretePBR(2, 2, false);
+  if (!cachedRockPBR) cachedRockPBR = createRockPBR(2, 2);
+  if (!cachedBarkPBR) cachedBarkPBR = createBarkPBR(1, 2);
+  return { concrete: cachedConcretePBR, rock: cachedRockPBR, bark: cachedBarkPBR };
+}
 
 export type MapId = 'ruins' | 'alpine' | 'canyon' | 'neon' | 'glacier';
 
@@ -356,28 +372,70 @@ export function buildMapPropsGroup(
   const group = new THREE.Group();
   group.name = `map-props-${map.id}`;
 
-  const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
-  const pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
-  const mesaMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.88, metalness: 0.05 });
-  const dividerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
-  const neonStripMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, metalness: 0.3 });
+  const { concrete, rock, bark } = getMapPBRs();
+  const pineTrunkMat = new THREE.MeshStandardMaterial({
+    map: bark.map,
+    normalMap: bark.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: bark.roughnessMap,
+    roughness: 0.96,
+  });
+  const pineLeafMat = new THREE.MeshStandardMaterial({ color: 0x294426, roughness: 0.92 });
+  const mesaMat = new THREE.MeshStandardMaterial({
+    map: rock.map,
+    normalMap: rock.normalMap,
+    normalScale: new THREE.Vector2(1.3, 1.3),
+    roughnessMap: rock.roughnessMap,
+    color: 0xa85532,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  const dividerMat = new THREE.MeshStandardMaterial({
+    map: concrete.map,
+    normalMap: concrete.normalMap,
+    color: 0x262f3e,
+    roughness: 0.65,
+    metalness: 0.42,
+  });
+  const neonStripMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 1.6,
+    roughness: 0.2,
+  });
+  const pillarMat = new THREE.MeshStandardMaterial({
+    map: concrete.map,
+    normalMap: concrete.normalMap,
+    color: 0x525861,
+    roughness: 0.82,
+    metalness: 0.25,
+  });
   const iceMat = new THREE.MeshStandardMaterial({
     color: 0xa5f3fc,
-    roughness: 0.15,
-    metalness: 0.25,
+    roughness: 0.1,
+    metalness: 0.32,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
+    envMapIntensity: 1.45,
   });
 
-  // 1. Elevated Bridge Decks + Pillars + Guardrails
+  // 1. Elevated Bridge Decks + Pillars + Guardrails (PBR concrete/steel surfaces)
   for (const d of map.decks) {
     const deckMat = new THREE.MeshStandardMaterial({
+      map: map.id === 'glacier' ? undefined : concrete.map,
+      normalMap: map.id === 'glacier' ? undefined : concrete.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       color: d.color,
-      roughness: map.id === 'glacier' ? 0.2 : 0.65,
-      metalness: map.id === 'neon' ? 0.45 : 0.18,
+      roughness: map.id === 'glacier' ? 0.14 : 0.72,
+      metalness: map.id === 'neon' ? 0.48 : 0.14,
     });
-    const railMat = new THREE.MeshBasicMaterial({ color: d.railColor });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: d.railColor,
+      emissive: map.id === 'neon' ? d.railColor : 0x000000,
+      emissiveIntensity: map.id === 'neon' ? 0.9 : 0,
+      roughness: 0.35,
+      metalness: 0.7,
+    });
 
     const slab = new THREE.Mesh(
       new THREE.BoxGeometry(d.halfW * 2, d.thickness, d.halfD * 2),
@@ -441,9 +499,12 @@ export function buildMapPropsGroup(
     const length = Math.hypot(run, rise);
     const angle = Math.atan2(rise, run);
     const rampMat = new THREE.MeshStandardMaterial({
+      map: map.id === 'glacier' ? undefined : concrete.map,
+      normalMap: map.id === 'glacier' ? undefined : concrete.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       color: r.color,
-      roughness: map.id === 'glacier' ? 0.22 : 0.68,
-      metalness: 0.15,
+      roughness: map.id === 'glacier' ? 0.16 : 0.74,
+      metalness: 0.12,
     });
 
     const mesh = new THREE.Mesh(
@@ -465,21 +526,34 @@ export function buildMapPropsGroup(
     const gy = getGroundHeight(prop.x, prop.z);
     if (prop.kind === 'pine') {
       const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.8, 6), pineTrunkMat);
-      trunk.position.y = 1.4;
-      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.2, 7), pineLeafMat);
-      cone1.position.y = 4.0;
-      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.4, 7), pineLeafMat);
-      cone2.position.y = 6.2;
-      tree.add(trunk, cone1, cone2);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.68, 4.2, 8), pineTrunkMat);
+      trunk.position.y = 2.1;
+      for (let t = 0; t < 4; t++) {
+        const tier = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45 + (3 - t) * 0.22, 2.85 - t * 0.56, 2.15, 9),
+          pineLeafMat
+        );
+        tier.position.y = 3.2 + t * 1.48;
+        tier.rotation.y = t * 0.4;
+        tree.add(tier);
+      }
+      tree.add(trunk);
       tree.position.set(prop.x, gy, prop.z);
       tree.scale.set(1, prop.scaleY ?? 1, 1);
       group.add(tree);
     } else if (prop.kind === 'mesa') {
-      const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.8, 8.5, 7), mesaMat);
-      rock.position.set(prop.x, gy + 4.25 * (prop.scaleY ?? 1), prop.z);
-      rock.scale.set(prop.scaleX ?? 1, prop.scaleY ?? 1, prop.scaleZ ?? 1);
-      group.add(rock);
+      const rockMesh = new THREE.Group();
+      const sy = prop.scaleY ?? 1;
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, 4.4 * sy, 10), mesaMat);
+      lower.position.y = 2.2 * sy;
+      const mid = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.6, 2.6 * sy, 10), mesaMat);
+      mid.position.y = 5.4 * sy;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 2.8, 1.8 * sy, 10), mesaMat);
+      cap.position.y = 7.4 * sy;
+      rockMesh.add(lower, mid, cap);
+      rockMesh.position.set(prop.x, gy, prop.z);
+      rockMesh.scale.set(prop.scaleX ?? 1, 1, prop.scaleZ ?? 1);
+      group.add(rockMesh);
     } else if (prop.kind === 'divider') {
       const block = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 12.6), dividerMat);
@@ -491,27 +565,47 @@ export function buildMapPropsGroup(
       block.rotation.y = prop.rotY ?? 0;
       group.add(block);
     } else if (prop.kind === 'ice_pillar') {
-      const pillar = new THREE.Mesh(new THREE.OctahedronGeometry(2.8, 0), iceMat);
+      const pillar = new THREE.Mesh(new THREE.OctahedronGeometry(2.8, 1), iceMat);
       pillar.scale.set(0.95, 2.2 * (prop.scaleY ?? 1), 0.95);
       pillar.position.set(prop.x, gy + 3.2 * (prop.scaleY ?? 1), prop.z);
       group.add(pillar);
     } else if (prop.kind === 'ruin_wall') {
-      const ruinMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9, metalness: 0.08 });
-      const sandCapMat = new THREE.MeshStandardMaterial({ color: 0xc2a06b, roughness: 0.95 });
+      const ruinMat = new THREE.MeshStandardMaterial({
+        map: concrete.map,
+        normalMap: concrete.normalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        color: 0x625d55,
+        roughness: 0.92,
+        metalness: 0.08,
+      });
+      const sandCapMat = new THREE.MeshStandardMaterial({
+        map: rock.map,
+        normalMap: rock.normalMap,
+        color: 0xb39a6d,
+        roughness: 0.95,
+      });
       const wall = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 7.2 * (prop.scaleY ?? 1), 4.8), ruinMat);
-      base.position.y = 3.6 * (prop.scaleY ?? 1);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.55, 5.1), sandCapMat);
-      cap.position.y = 7.2 * (prop.scaleY ?? 1);
-      wall.add(base, cap);
+      const hScale = prop.scaleY ?? 1;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 7.2 * hScale, 4.8), ruinMat);
+      base.position.y = 3.6 * hScale;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.9, 5.5), ruinMat);
+      plinth.position.y = 0.45;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.15, 0.55, 5.15), sandCapMat);
+      cap.position.y = 7.2 * hScale;
+      wall.add(plinth, base, cap);
       wall.position.set(prop.x, gy, prop.z);
       group.add(wall);
     } else if (prop.kind === 'jungle_vine') {
-      const vineMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 });
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), vineMat);
-      canopy.scale.set(1.2, 0.9 * (prop.scaleY ?? 1), 1.2);
-      canopy.position.set(prop.x, gy + 6.8 * (prop.scaleY ?? 1), prop.z);
-      group.add(canopy);
+      const vineMat = new THREE.MeshStandardMaterial({ color: 0x264424, roughness: 0.92 });
+      const vineCluster = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), vineMat);
+      const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), vineMat);
+      c2.position.set(1.2, -0.5, 0.8);
+      const c3 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1), vineMat);
+      c3.position.set(-1.1, 0.4, -0.7);
+      vineCluster.add(c1, c2, c3);
+      vineCluster.position.set(prop.x, gy + 6.8 * (prop.scaleY ?? 1), prop.z);
+      group.add(vineCluster);
     }
   }
 

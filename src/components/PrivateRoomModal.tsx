@@ -295,6 +295,21 @@ export function PrivateRoomModal({
                 >
                   4v4 Team
                 </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => {
+                    onChangeMatchRules('crownrush');
+                    setFillBots(false);
+                  }}
+                  className={
+                    matchRules === 'crownrush'
+                      ? 'col-span-2 cursor-pointer rounded-xl border border-yellow-300/90 bg-amber-500/30 py-2 text-[10px] font-black tracking-wider text-yellow-100 uppercase shadow sm:col-span-4 disabled:cursor-default'
+                      : 'col-span-2 cursor-pointer rounded-xl border border-white/15 bg-white/5 py-2 text-[10px] font-bold tracking-wider text-amber-200/80 uppercase transition hover:bg-amber-500/15 sm:col-span-4 disabled:cursor-default'
+                  }
+                >
+                  Crown Rush · First to 60 PTS (3m)
+                </button>
               </div>
             </div>
 

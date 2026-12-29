@@ -2,12 +2,13 @@ import { Client, type Room } from 'colyseus.js';
 import { getDefaultServerUrl } from './network';
 import type { WeaponType } from './weapons';
 
-export type MatchRules = 'deathmatch' | 'elimination' | 'grandprix' | 'team4v4';
+export type MatchRules = 'deathmatch' | 'elimination' | 'grandprix' | 'team4v4' | 'crownrush';
 
 function toServerMode(rules: MatchRules): string {
   if (rules === 'elimination') return 'ELIMINATION';
   if (rules === 'grandprix') return 'GRANDPRIX';
   if (rules === 'team4v4') return 'TEAM4V4';
+  if (rules === 'crownrush') return 'CROWNRUSH';
   return 'DEATHMATCH';
 }
 
@@ -15,6 +16,7 @@ function fromServerMode(mode?: string): MatchRules {
   if (mode === 'ELIMINATION') return 'elimination';
   if (mode === 'GRANDPRIX') return 'grandprix';
   if (mode === 'TEAM4V4') return 'team4v4';
+  if (mode === 'CROWNRUSH') return 'crownrush';
   return 'deathmatch';
 }
 
@@ -32,6 +34,7 @@ export interface RoomKartSyncPayload {
   name: string;
   color: number;
   x: number;
+  y?: number;
   z: number;
   heading: number;
   speed: number;
@@ -39,6 +42,8 @@ export interface RoomKartSyncPayload {
   kills: number;
   alive: boolean;
   weaponType: WeaponType | null;
+  shieldActive?: boolean;
+  crownPoints?: number;
 }
 
 type RoomMessage =
@@ -55,6 +60,29 @@ export interface RoomSyncSnapshot {
   timer?: number;
   overdrive?: boolean;
   phase?: string;
+  safeZoneRadius?: number;
+  crownHolderId?: string;
+  crownX?: number;
+  crownZ?: number;
+  crownDropped?: boolean;
+  crownPointsById?: Record<string, number>;
+}
+
+export interface ServerCrownEvent {
+  kind: 'picked' | 'dropped' | 'reset';
+  holderId?: string;
+  holderName?: string;
+  x?: number;
+  z?: number;
+  reason?: string;
+}
+
+export interface ServerMatchOverPayload {
+  mode: MatchRules;
+  winnerId: string;
+  winnerName: string;
+  winnerKills: number;
+  winnerPoints: number;
 }
 
 export interface RoomManagerCallbacks {
@@ -63,6 +91,8 @@ export interface RoomManagerCallbacks {
   onMatchStart?: (rules: MatchRules, fillBots: boolean) => void;
   onRemoteState?: (state: RoomKartSyncPayload) => void;
   onRoomSync?: (sync: RoomSyncSnapshot) => void;
+  onCrownEvent?: (evt: ServerCrownEvent) => void;
+  onServerMatchOver?: (payload: ServerMatchOverPayload) => void;
   onError?: (message: string) => void;
 }
 
@@ -120,6 +150,22 @@ export class PrivateRoomManager {
 
   public getColyseusRoom(): Room | null {
     return this.colyseusRoom;
+  }
+
+  public isServerConnected(): boolean {
+    return this.colyseusRoom !== null;
+  }
+
+  public sendHitEvent(payload: {
+    targetId: string;
+    damage: number;
+    weapon: string;
+    impactX?: number;
+    impactY?: number;
+    impactZ?: number;
+  }): void {
+    if (!this.colyseusRoom) return;
+    this.colyseusRoom.send('hit', payload);
   }
 
   public getIsHost(): boolean {
@@ -314,6 +360,34 @@ export class PrivateRoomManager {
         this.callbacks.onMatchStart?.(rules, Boolean(payload?.fillBots));
       });
 
+      room.onMessage('crown_event', (evt: ServerCrownEvent) => {
+        if (!evt) return;
+        this.callbacks.onCrownEvent?.({
+          ...evt,
+          holderId: evt.holderId === room.sessionId ? 'local-player' : evt.holderId,
+        });
+      });
+
+      room.onMessage(
+        'match_over',
+        (payload: {
+          mode?: string;
+          winnerId?: string;
+          winnerName?: string;
+          winnerKills?: number;
+          winnerPoints?: number;
+        }) => {
+          if (!payload) return;
+          this.callbacks.onServerMatchOver?.({
+            mode: fromServerMode(payload.mode),
+            winnerId: payload.winnerId === room.sessionId ? 'local-player' : (payload.winnerId || ''),
+            winnerName: payload.winnerName || 'Winner',
+            winnerKills: Number(payload.winnerKills || 0),
+            winnerPoints: Number(payload.winnerPoints || 0),
+          });
+        }
+      );
+
       room.onMessage('error', (payload: { message?: string }) => {
         if (payload?.message) this.callbacks.onError?.(payload.message);
       });
@@ -325,6 +399,11 @@ export class PrivateRoomManager {
         overdrive?: boolean;
         mapId?: string;
         weather?: string;
+        safeZoneRadius?: number;
+        crownHolderId?: string;
+        crownX?: number;
+        crownZ?: number;
+        crownDropped?: boolean;
         players?: {
           forEach?: (
             cb: (
@@ -338,6 +417,7 @@ export class PrivateRoomManager {
                 speed?: number;
                 hp?: number;
                 kills?: number;
+                crownPoints?: number;
                 alive?: boolean;
                 isBot?: boolean;
                 isHost?: boolean;
@@ -355,13 +435,34 @@ export class PrivateRoomManager {
           this.callbacks.onRulesChange?.(nextRules);
         }
 
-        // Defensively sync room map/weather/timer/overdrive for late-joining mobile clients
+        const crownPointsById: Record<string, number> = {};
+        if (state.players && typeof state.players.forEach === 'function') {
+          state.players.forEach((p, key) => {
+            if (!p) return;
+            const rawId = p.id || key;
+            const mappedId = rawId === room.sessionId ? 'local-player' : rawId;
+            if (typeof p.crownPoints === 'number') {
+              crownPointsById[mappedId] = p.crownPoints;
+            }
+          });
+        }
+
+        const rawHolder = typeof state.crownHolderId === 'string' ? state.crownHolderId : '';
+        const mappedHolder = rawHolder === room.sessionId ? 'local-player' : rawHolder;
+
+        // Defensively sync room map/weather/timer/overdrive/crown for late-joining mobile clients
         this.callbacks.onRoomSync?.({
           mapId: typeof state.mapId === 'string' ? state.mapId : undefined,
           weather: typeof state.weather === 'string' ? state.weather : undefined,
           timer: typeof state.timer === 'number' ? state.timer : undefined,
           overdrive: typeof state.overdrive === 'boolean' ? state.overdrive : undefined,
           phase: typeof state.phase === 'string' ? state.phase : undefined,
+          safeZoneRadius: typeof state.safeZoneRadius === 'number' ? state.safeZoneRadius : undefined,
+          crownHolderId: mappedHolder,
+          crownX: typeof state.crownX === 'number' ? state.crownX : undefined,
+          crownZ: typeof state.crownZ === 'number' ? state.crownZ : undefined,
+          crownDropped: typeof state.crownDropped === 'boolean' ? state.crownDropped : undefined,
+          crownPointsById,
         });
 
         if (!state.players || typeof state.players.forEach !== 'function') return;
@@ -510,10 +611,12 @@ export class PrivateRoomManager {
       this.lastStateSentAt = now;
       this.colyseusRoom.send('state', {
         x: state.x,
+        y: state.y ?? 0,
         z: state.z,
         rotY: state.heading,
         speed: state.speed,
         activeWeapon: state.weaponType || '',
+        shieldActive: Boolean(state.shieldActive),
       });
       return;
     }

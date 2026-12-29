@@ -52,6 +52,11 @@ const MATCHMAKING_WAIT_SECONDS = 8;
 const MAX_SERVER_SPEED = 24; // matches client MAX_FORWARD_SPEED (18.5) * boost/overdrive ceiling
 const MATCH_DURATION_SECONDS = 180;
 const OVERDRIVE_SECONDS = 30;
+const FINAL_ZONE_SECONDS = 30;
+const CROWN_RUSH_TARGET_POINTS = 60;
+const CROWN_RUSH_PICKUP_RADIUS = 3.4;
+const CROWN_RUSH_DROP_IMMUNITY_MS = 1600;
+const CROWN_RUSH_GLOBAL_SCATTER_MS = 400;
 const ZONE_START_ELAPSED = 60;
 const ZONE_MAX_RADIUS = 104;
 const ZONE_MIN_RADIUS = 18;
@@ -68,6 +73,7 @@ const WEAPON_MAX_DAMAGE: Record<string, number> = {
   thunder: 44,
   ice: 36,
   mega: 72,
+  ram: 18,
 };
 
 const CRATE_WEAPON_POOL: Array<{ weapon: string; ammo: number }> = [
@@ -117,6 +123,56 @@ export class ArenaRoom extends Room<GameState> {
   private matchmakingSecondsLeft = MATCHMAKING_WAIT_SECONDS;
   private matchmakingAccum = 0;
   private privateFillBots = false;
+  private crownPointAccum = 0;
+  private crownPickupReadyAt = 0;
+  private crownDropImmunity = new Map<string, number>();
+
+  private resetCrownRush(): void {
+    this.state.crownHolderId = '';
+    this.state.crownX = 0;
+    this.state.crownY = 1.8;
+    this.state.crownZ = 0;
+    this.state.crownDropped = false;
+    this.crownPointAccum = 0;
+    this.crownPickupReadyAt = 0;
+    this.crownDropImmunity.clear();
+    for (const p of this.state.players.values()) {
+      p.crownPoints = 0;
+    }
+    if (this.state.mode === 'CROWNRUSH') {
+      this.broadcast('crown_event', { kind: 'reset', x: 0, z: 0 });
+    }
+  }
+
+  private dropCrownFromPlayer(targetId: string, reason: 'hit' | 'ko' | 'leave'): void {
+    if (this.state.mode !== 'CROWNRUSH' || this.state.crownHolderId !== targetId) return;
+    const holder = this.state.players.get(targetId);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = reason === 'hit' ? 3.8 : 0.6;
+    const baseX = holder ? holder.x : this.state.crownX;
+    const baseZ = holder ? holder.z : this.state.crownZ;
+    const dropX = Math.max(-68, Math.min(68, baseX + Math.cos(angle) * dist));
+    const dropZ = Math.max(-68, Math.min(68, baseZ + Math.sin(angle) * dist));
+
+    this.state.crownHolderId = '';
+    this.state.crownX = dropX;
+    this.state.crownY = 1.8;
+    this.state.crownZ = dropZ;
+    this.state.crownDropped = true;
+    this.crownPointAccum = 0;
+    const now = Date.now();
+    this.crownPickupReadyAt = now + CROWN_RUSH_GLOBAL_SCATTER_MS;
+    this.crownDropImmunity.set(targetId, now + CROWN_RUSH_DROP_IMMUNITY_MS);
+
+    this.broadcast('crown_event', {
+      kind: 'dropped',
+      holderId: targetId,
+      holderName: holder?.name ?? '',
+      x: dropX,
+      z: dropZ,
+      reason,
+    });
+  }
 
   public onCreate(options: ArenaJoinOptions): void {
     this.setState(new GameState());
@@ -125,7 +181,10 @@ export class ArenaRoom extends Room<GameState> {
     this.state.isPrivate = isPrivate;
     const rawMode = options.mode;
     this.state.mode =
-      rawMode === 'ELIMINATION' || rawMode === 'GRANDPRIX' || rawMode === 'TEAM4V4'
+      rawMode === 'ELIMINATION' ||
+      rawMode === 'GRANDPRIX' ||
+      rawMode === 'TEAM4V4' ||
+      rawMode === 'CROWNRUSH'
         ? rawMode
         : 'DEATHMATCH';
     if (this.state.mode === 'TEAM4V4') {
@@ -170,6 +229,7 @@ export class ArenaRoom extends Room<GameState> {
       this.state.phase = 'PLAYING';
       this.state.timer = MATCH_DURATION_SECONDS;
       this.elapsedSeconds = 0;
+      this.resetCrownRush();
       void this.lock();
       this.broadcast('match_started', { mode: this.state.mode, fillBots });
     });
@@ -194,7 +254,8 @@ export class ArenaRoom extends Room<GameState> {
         payload?.mode === 'DEATHMATCH' ||
         payload?.mode === 'ELIMINATION' ||
         payload?.mode === 'GRANDPRIX' ||
-        payload?.mode === 'TEAM4V4'
+        payload?.mode === 'TEAM4V4' ||
+        payload?.mode === 'CROWNRUSH'
       ) {
         this.state.mode = payload.mode;
         this.maxClients = payload.mode === 'TEAM4V4' ? 8 : MAX_PLAYERS;
@@ -304,6 +365,11 @@ export class ArenaRoom extends Room<GameState> {
       log.total += dmg;
       this.damageLog.set(client.sessionId, log);
       target.hp = Math.max(0, target.hp - dmg);
+
+      // Crown Rush: ANY confirmed hit on the crown holder makes them drop it!
+      if (this.state.mode === 'CROWNRUSH' && this.state.crownHolderId === target.id) {
+        this.dropCrownFromPlayer(target.id, 'hit');
+      }
 
       const status = statusForWeapon(weaponKey);
       if (status) {
@@ -524,6 +590,9 @@ export class ArenaRoom extends Room<GameState> {
       this.clientAnalyticsIds.delete(client.sessionId);
     }
     this.voiceMicState.delete(client.sessionId);
+    if (this.state.mode === 'CROWNRUSH' && this.state.crownHolderId === client.sessionId) {
+      this.dropCrownFromPlayer(client.sessionId, 'leave');
+    }
     this.state.players.delete(client.sessionId);
 
     // Promote next real player to Host if host left
@@ -612,6 +681,10 @@ export class ArenaRoom extends Room<GameState> {
     target.activeWeapon = '';
     target.shieldActive = false;
 
+    if (this.state.mode === 'CROWNRUSH' && this.state.crownHolderId === target.id) {
+      this.dropCrownFromPlayer(target.id, 'ko');
+    }
+
     if (attacker && attacker.id !== target.id) {
       attacker.kills += 1;
     }
@@ -675,6 +748,7 @@ export class ArenaRoom extends Room<GameState> {
     this.state.phase = 'PLAYING';
     this.state.timer = MATCH_DURATION_SECONDS;
     this.elapsedSeconds = 0;
+    this.resetCrownRush();
     void this.lock();
     this.broadcast('match_started', { mode: this.state.mode, fillBots: true, mapId: this.state.mapId });
   }
@@ -699,24 +773,15 @@ export class ArenaRoom extends Room<GameState> {
     this.elapsedSeconds += dt;
     this.state.timer = Math.max(0, this.state.timer - dt);
 
-    if (this.state.mode === 'DEATHMATCH') {
-      if (!this.state.overdrive && this.state.timer <= OVERDRIVE_SECONDS && this.state.timer > 0) {
-        this.state.overdrive = true;
-        this.broadcast('overdrive', {});
-      }
-      if (this.state.timer <= 0) {
-        this.state.phase = 'ENDED';
-        const sorted = Array.from(this.state.players.values()).sort((a, b) => b.kills - a.kills);
-        const winner = sorted[0];
-        this.broadcast('match_over', {
-          mode: 'DEATHMATCH',
-          winnerId: winner?.id ?? '',
-          winnerName: winner?.name ?? 'Draw',
-          winnerKills: winner?.kills ?? 0,
-        });
-      }
-    } else if (this.state.mode === 'ELIMINATION' && this.elapsedSeconds >= ZONE_START_ELAPSED) {
-      const shrinkT = Math.min(1, (this.elapsedSeconds - ZONE_START_ELAPSED) / ZONE_SHRINK_DURATION);
+    // Shrinking danger zone: Elimination starts at 60s; all other modes shrink during the final 30s
+    const isFinalZone =
+      this.state.mode !== 'ELIMINATION' && this.state.timer <= FINAL_ZONE_SECONDS;
+    const isElimZone =
+      this.state.mode === 'ELIMINATION' && this.elapsedSeconds >= ZONE_START_ELAPSED;
+    if (isFinalZone || isElimZone) {
+      const shrinkT = isElimZone
+        ? Math.min(1, (this.elapsedSeconds - ZONE_START_ELAPSED) / ZONE_SHRINK_DURATION)
+        : Math.min(1, (FINAL_ZONE_SECONDS - this.state.timer) / FINAL_ZONE_SECONDS);
       this.state.safeZoneRadius = ZONE_MAX_RADIUS + (ZONE_MIN_RADIUS - ZONE_MAX_RADIUS) * shrinkT;
 
       this.zoneTickAccum += dt;
@@ -732,6 +797,100 @@ export class ArenaRoom extends Room<GameState> {
             }
           }
         }
+      }
+    } else {
+      this.state.safeZoneRadius = ZONE_MAX_RADIUS;
+    }
+
+    if (this.state.mode === 'CROWNRUSH') {
+      const now = Date.now();
+      if (this.state.crownHolderId) {
+        const holder = this.state.players.get(this.state.crownHolderId);
+        if (!holder || !holder.alive) {
+          this.dropCrownFromPlayer(this.state.crownHolderId, 'ko');
+        } else {
+          this.state.crownX = holder.x;
+          this.state.crownY = holder.y + 3.2;
+          this.state.crownZ = holder.z;
+          this.crownPointAccum += dt;
+          if (this.crownPointAccum >= 1.0) {
+            this.crownPointAccum -= 1.0;
+            holder.crownPoints += 1;
+            if (holder.crownPoints >= CROWN_RUSH_TARGET_POINTS) {
+              this.state.phase = 'ENDED';
+              this.broadcast('match_over', {
+                mode: 'CROWNRUSH',
+                winnerId: holder.id,
+                winnerName: holder.name,
+                winnerKills: holder.kills,
+                winnerPoints: holder.crownPoints,
+              });
+              return;
+            }
+          }
+        }
+      } else if (now >= this.crownPickupReadyAt) {
+        let closest: PlayerState | null = null;
+        let closestDist = CROWN_RUSH_PICKUP_RADIUS;
+        for (const p of this.state.players.values()) {
+          if (!p.alive || p.isBot) continue;
+          if (now < (this.crownDropImmunity.get(p.id) ?? 0)) continue;
+          const d = Math.hypot(p.x - this.state.crownX, p.z - this.state.crownZ);
+          if (d <= closestDist) {
+            closestDist = d;
+            closest = p;
+          }
+        }
+        if (closest) {
+          this.state.crownHolderId = closest.id;
+          this.state.crownDropped = false;
+          this.state.crownX = closest.x;
+          this.state.crownY = closest.y + 3.2;
+          this.state.crownZ = closest.z;
+          this.crownPointAccum = 0;
+          this.broadcast('crown_event', {
+            kind: 'picked',
+            holderId: closest.id,
+            holderName: closest.name,
+            x: closest.x,
+            z: closest.z,
+          });
+        }
+      }
+
+      if (this.state.timer <= 0) {
+        this.state.phase = 'ENDED';
+        const sorted = Array.from(this.state.players.values()).sort((a, b) => {
+          if (b.crownPoints !== a.crownPoints) return b.crownPoints - a.crownPoints;
+          return b.kills - a.kills;
+        });
+        const winner = sorted[0];
+        this.broadcast('match_over', {
+          mode: 'CROWNRUSH',
+          winnerId: winner?.id ?? '',
+          winnerName: winner?.name ?? 'Draw',
+          winnerKills: winner?.kills ?? 0,
+          winnerPoints: winner?.crownPoints ?? 0,
+        });
+      }
+      return;
+    }
+
+    if (this.state.mode === 'DEATHMATCH') {
+      if (!this.state.overdrive && this.state.timer <= OVERDRIVE_SECONDS && this.state.timer > 0) {
+        this.state.overdrive = true;
+        this.broadcast('overdrive', {});
+      }
+      if (this.state.timer <= 0) {
+        this.state.phase = 'ENDED';
+        const sorted = Array.from(this.state.players.values()).sort((a, b) => b.kills - a.kills);
+        const winner = sorted[0];
+        this.broadcast('match_over', {
+          mode: 'DEATHMATCH',
+          winnerId: winner?.id ?? '',
+          winnerName: winner?.name ?? 'Draw',
+          winnerKills: winner?.kills ?? 0,
+        });
       }
     }
   }

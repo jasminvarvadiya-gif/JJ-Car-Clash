@@ -87,37 +87,51 @@ function createQuestionTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, '#fde047');
-  grad.addColorStop(0.5, '#f59e0b');
-  grad.addColorStop(1, '#ea580c');
+  grad.addColorStop(0, '#3a342a');
+  grad.addColorStop(0.5, '#262420');
+  grad.addColorStop(1, '#18181b');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 18;
-  ctx.strokeRect(16, 16, size - 32, size - 32);
+  ctx.strokeStyle = '#d49a3a';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(14, 14, size - 28, size - 28);
 
-  ctx.fillStyle = '#fffbeb';
+  // Diagonal tactical hazard stripes along top & bottom edges
+  ctx.strokeStyle = 'rgba(212, 154, 58, 0.35)';
+  ctx.lineWidth = 8;
+  for (let i = -4; i < 10; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 36, 22);
+    ctx.lineTo(i * 36 + 18, 44);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i * 36, size - 44);
+    ctx.lineTo(i * 36 + 18, size - 22);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#f5c84c';
   const corners = [
-    [36, 36],
-    [size - 36, 36],
-    [36, size - 36],
-    [size - 36, size - 36],
+    [32, 32],
+    [size - 32, 32],
+    [32, size - 32],
+    [size - 32, size - 32],
   ];
   for (const [cx, cy] of corners) {
     ctx.beginPath();
-    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#78350f';
-  ctx.lineWidth = 12;
-  ctx.font = '900 156px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#f8d26a';
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = 10;
+  ctx.font = '800 132px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.strokeText('?', size / 2, size / 2 + 8);
-  ctx.fillText('?', size / 2, size / 2 + 8);
+  ctx.strokeText('?', size / 2, size / 2 + 6);
+  ctx.fillText('?', size / 2, size / 2 + 6);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -131,24 +145,21 @@ function createHealthTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Crisp white medkit crate face
-  ctx.fillStyle = '#f8fafc';
+  // Sleek tactical brushed-slate medical supply crate
+  ctx.fillStyle = '#1e2629';
   ctx.fillRect(0, 0, size, size);
 
-  // Soft green outer border
   ctx.strokeStyle = '#10b981';
-  ctx.lineWidth = 22;
+  ctx.lineWidth = 16;
   ctx.strokeRect(14, 14, size - 28, size - 28);
 
-  // Subtle mint inner highlight
-  ctx.strokeStyle = '#a7f3d0';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(30, 30, size - 60, size - 60);
+  ctx.strokeStyle = 'rgba(110, 231, 183, 0.35)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(32, 32, size - 64, size - 64);
 
-  // Bright green medical cross (+) symbol
-  ctx.fillStyle = '#10b981';
-  const armLong = 124;
-  const armThick = 44;
+  ctx.fillStyle = '#34d399';
+  const armLong = 112;
+  const armThick = 34;
   const half = size / 2;
   ctx.fillRect(half - armThick / 2, half - armLong / 2, armThick, armLong);
   ctx.fillRect(half - armLong / 2, half - armThick / 2, armLong, armThick);
@@ -237,19 +248,21 @@ export class PickupManager {
     this.crateGeo = new THREE.BoxGeometry(1.75, 1.75, 1.75);
     this.crateMat = new THREE.MeshStandardMaterial({
       map: this.questionTex,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
-      metalness: 0.15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.25,
+      roughness: 0.34,
+      metalness: 0.72,
+      envMapIntensity: 1.2,
     });
 
     this.healthCrateGeo = new THREE.BoxGeometry(1.65, 1.55, 1.65);
     this.healthCrateMat = new THREE.MeshStandardMaterial({
       map: this.healthTex,
-      emissive: 0x10b981,
+      emissive: 0x059669,
       emissiveIntensity: 0.28,
-      roughness: 0.22,
-      metalness: 0.1,
+      roughness: 0.32,
+      metalness: 0.65,
+      envMapIntensity: 1.2,
     });
 
     this.haloGeo = new THREE.RingGeometry(1.15, 1.58, 22);

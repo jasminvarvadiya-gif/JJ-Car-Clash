@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface LoadingScreenProps {
   visible: boolean;
@@ -52,10 +53,11 @@ export function LoadingScreen({ visible, progress, statusText }: LoadingScreenPr
 
       {/* Centerpiece: Kart Legends Logo + Title + Progress Bar */}
       <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl border border-white/80 bg-white/70 px-7 py-6 text-center shadow-[0_18px_50px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-        <img
-          src="/logo.jpg"
-          alt="Kart Legends"
-          className="h-28 w-28 animate-bounce rounded-2xl object-contain shadow-md"
+        <ProfileAvatar
+          name="KL"
+          sizeClass="h-28 w-28"
+          roundedClass="rounded-2xl"
+          className="animate-bounce"
         />
         {/* Hidden legacy svg spacer removed cleanly */}
         <div className="hidden">

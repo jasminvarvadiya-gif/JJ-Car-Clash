@@ -25,7 +25,7 @@ export interface MatchRecord {
   match_id: string;
   session_id: string | null;
   player_name: string;
-  mode: 'deathmatch' | 'elimination' | 'f1' | '4v4';
+  mode: 'deathmatch' | 'elimination' | 'f1' | '4v4' | 'crownrush';
   room_type: 'quickmatch' | 'private_code';
   room_code: string | null;
   kills: number;
@@ -358,7 +358,10 @@ export async function recordAnalyticsMatch(params: {
   durationSec?: number;
 }): Promise<MatchRecord> {
   const mode: MatchRecord['mode'] =
-    params.mode === 'elimination' || params.mode === 'f1' || params.mode === '4v4'
+    params.mode === 'elimination' ||
+    params.mode === 'f1' ||
+    params.mode === '4v4' ||
+    params.mode === 'crownrush'
       ? params.mode
       : 'deathmatch';
   const rec: MatchRecord = {

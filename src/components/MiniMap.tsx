@@ -16,6 +16,16 @@ export interface MiniMapState {
     alive: boolean;
     isHidden: boolean;
   }>;
+  crown?: {
+    x: number;
+    z: number;
+    holderId: string | null;
+    isPlayerHolding?: boolean;
+  };
+  safeZone?: {
+    radius: number;
+    active: boolean;
+  };
 }
 
 interface MiniMapProps {
@@ -45,9 +55,13 @@ export function MiniMap({ getState, size = 112 }: MiniMapProps) {
     const scale = radius / RADAR_RANGE;
 
     let rafId = 0;
+    let lastDrawMs = 0;
 
-    const draw = () => {
+    const draw = (nowMs: number) => {
       rafId = requestAnimationFrame(draw);
+      // Throttle 2D radar redraw to ~20 Hz to keep GPU/CPU locked onto 3D rendering
+      if (nowMs - lastDrawMs < 50) return;
+      lastDrawMs = nowMs;
       const state = getState();
 
       ctx.clearRect(0, 0, size, size);
@@ -57,24 +71,24 @@ export function MiniMap({ getState, size = 112 }: MiniMapProps) {
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.clip();
 
-      // Dark translucent radar glass backdrop
+      // Dark tactical carbon-slate radar backdrop
       const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius);
-      grad.addColorStop(0, 'rgba(15, 23, 42, 0.72)');
-      grad.addColorStop(1, 'rgba(2, 6, 23, 0.88)');
+      grad.addColorStop(0, 'rgba(18, 20, 24, 0.82)');
+      grad.addColorStop(1, 'rgba(7, 9, 12, 0.94)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, size, size);
 
-      // Subtle concentric radar rings
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = 1;
+      // Crisp tactical concentric range rings
+      ctx.strokeStyle = 'rgba(226, 200, 148, 0.16)';
+      ctx.lineWidth = 0.9;
       for (const frac of [0.33, 0.66, 0.96]) {
         ctx.beginPath();
         ctx.arc(cx, cy, radius * frac, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Crosshair grid lines
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      // Crosshair bearing lines
+      ctx.strokeStyle = 'rgba(226, 200, 148, 0.14)';
       ctx.beginPath();
       ctx.moveTo(cx, cy - radius);
       ctx.lineTo(cx, cy + radius);
@@ -137,7 +151,7 @@ export function MiniMap({ getState, size = 112 }: MiniMapProps) {
           ctx.fill();
         }
 
-        // Enemy karts (red dots — hidden when concealed in tall stealth grass!)
+        // Enemy karts (red dots — hidden when concealed in tall stealth grass, EXCEPT crown holder!)
         for (const k of state.karts) {
           if (k.isPlayer || !k.alive || k.isHidden) continue;
           const pt = toRadar(k.x, k.z);
@@ -154,24 +168,87 @@ export function MiniMap({ getState, size = 112 }: MiniMapProps) {
           ctx.stroke();
         }
 
-        // Center white dot (local player)
-        ctx.fillStyle = '#ffffff';
+        // Crown Rush / Golden Crown marker (always visible, pulsing halo, clamped to rim)
+        if (state.crown) {
+          const cpt = toRadar(state.crown.x, state.crown.z);
+          const dist = Math.hypot(cpt.rx - cx, cpt.ry - cy);
+          const gx = dist > radius - 7 ? cx + ((cpt.rx - cx) / dist) * (radius - 7) : cpt.rx;
+          const gy = dist > radius - 7 ? cy + ((cpt.ry - cy) / dist) * (radius - 7) : cpt.ry;
+          const pulse = 0.55 + Math.sin(nowMs * 0.009) * 0.35;
+
+          ctx.fillStyle = `rgba(250, 204, 21, ${0.28 * pulse})`;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 8 + pulse * 3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp 3-point geometric crown icon
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = '#422006';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(gx - 4.6, gy + 3.0);
+          ctx.lineTo(gx - 5.2, gy - 2.6);
+          ctx.lineTo(gx - 1.8, gy + 0.2);
+          ctx.lineTo(gx, gy - 4.2);
+          ctx.lineTo(gx + 1.8, gy + 0.2);
+          ctx.lineTo(gx + 5.2, gy - 2.6);
+          ctx.lineTo(gx + 4.6, gy + 3.0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Shrinking danger zone ring (crimson outline + faint outside tint)
+        if (state.safeZone?.active) {
+          const centerPt = toRadar(0, 0);
+          const zr = state.safeZone.radius * scale;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, size, size);
+          ctx.arc(centerPt.rx, centerPt.ry, Math.max(0.5, zr), 0, Math.PI * 2, true);
+          ctx.fillStyle = 'rgba(225, 29, 72, 0.22)';
+          ctx.fill('evenodd');
+          ctx.beginPath();
+          ctx.arc(centerPt.rx, centerPt.ry, Math.max(0.5, zr), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.92)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Center directional player chevron
+        ctx.fillStyle = '#f5c84c';
         ctx.beginPath();
-        ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+        ctx.moveTo(cx, cy - 5.2);
+        ctx.lineTo(cx + 3.6, cy + 3.6);
+        ctx.lineTo(cx, cy + 1.8);
+        ctx.lineTo(cx - 3.6, cy + 3.6);
+        ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1.0;
         ctx.stroke();
       }
 
       ctx.restore();
 
-      // Crisp glass outer rim
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-      ctx.lineWidth = 1.6;
+      // Brushed titanium + warm amber outer bezel ring
+      ctx.strokeStyle = 'rgba(212, 168, 86, 0.55)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Cardinal compass tick marks
+      ctx.strokeStyle = 'rgba(255, 244, 214, 0.5)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * (radius - 5), cy + Math.sin(ang) * (radius - 5));
+        ctx.lineTo(cx + Math.cos(ang) * (radius - 1), cy + Math.sin(ang) * (radius - 1));
+        ctx.stroke();
+      }
     };
 
     rafId = requestAnimationFrame(draw);

@@ -185,24 +185,32 @@ export class WeaponManager {
   private megaTipGeo: THREE.ConeGeometry;
 
   private missileBodyMat: THREE.MeshStandardMaterial;
-  private missileTipMat: THREE.MeshBasicMaterial;
-  private fireMat: THREE.MeshBasicMaterial;
-  private waterMat: THREE.MeshBasicMaterial;
-  private iceMat: THREE.MeshBasicMaterial;
+  private missileTipMat: THREE.MeshStandardMaterial;
+  private fireMat: THREE.MeshStandardMaterial;
+  private waterMat: THREE.MeshStandardMaterial;
+  private iceMat: THREE.MeshStandardMaterial;
   private megaBodyMat: THREE.MeshStandardMaterial;
-  private megaTipMat: THREE.MeshBasicMaterial;
+  private megaTipMat: THREE.MeshStandardMaterial;
   private lockReticle: THREE.Mesh;
+  // Reusable projectile mesh pools (zero runtime allocation during firefights!)
+  private meshPools: Record<'missile' | 'fire' | 'water' | 'ice' | 'mega', THREE.Object3D[]> = {
+    missile: [],
+    fire: [],
+    water: [],
+    ice: [],
+    mega: [],
+  };
 
   constructor(scene: THREE.Scene, effects: EffectsManager) {
     this.scene = scene;
     this.effects = effects;
 
-    this.missileBodyGeo = new THREE.CylinderGeometry(0.18, 0.2, 1.25, 8);
+    this.missileBodyGeo = new THREE.CylinderGeometry(0.18, 0.2, 1.25, 14);
     this.missileBodyGeo.rotateX(Math.PI / 2);
-    this.missileTipGeo = new THREE.ConeGeometry(0.22, 0.5, 8);
+    this.missileTipGeo = new THREE.ConeGeometry(0.22, 0.5, 14);
     this.missileTipGeo.rotateX(Math.PI / 2);
 
-    this.fireOrbGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    this.fireOrbGeo = new THREE.DodecahedronGeometry(0.55, 1);
     this.waterOrbGeo = new THREE.SphereGeometry(0.52, 8, 8);
     this.iceShardGeo = new THREE.OctahedronGeometry(0.45, 0);
 
@@ -212,24 +220,55 @@ export class WeaponManager {
     this.megaTipGeo.rotateX(Math.PI / 2);
 
     this.missileBodyMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.35,
-      metalness: 0.7,
+      color: 0xd9e1ea,
+      roughness: 0.24,
+      metalness: 0.88,
+      envMapIntensity: 1.35,
     });
-    this.missileTipMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-    this.fireMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
-    this.waterMat = new THREE.MeshBasicMaterial({
+    this.missileTipMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+      metalness: 0.4,
+    });
+    this.fireMat = new THREE.MeshStandardMaterial({
+      color: 0xff5a1f,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.4,
+      roughness: 0.22,
+    });
+    this.waterMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.45,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.85,
+      roughness: 0.08,
+      metalness: 0.28,
     });
-    this.iceMat = new THREE.MeshBasicMaterial({ color: 0xa5f3fc });
+    this.iceMat = new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.3,
+      roughness: 0.1,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.9,
+    });
     this.megaBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.28,
-      metalness: 0.82,
+      color: 0x262b33,
+      roughness: 0.24,
+      metalness: 0.92,
+      envMapIntensity: 1.4,
     });
-    this.megaTipMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    this.megaTipMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xb91c1c,
+      emissiveIntensity: 0.75,
+      roughness: 0.24,
+      metalness: 0.4,
+    });
 
     // Single reusable lightweight 3D lock-on diamond bracket
     const lockGeo = new THREE.RingGeometry(1.9, 2.35, 4);
@@ -244,6 +283,93 @@ export class WeaponManager {
     this.lockReticle = new THREE.Mesh(lockGeo, lockMat);
     this.lockReticle.visible = false;
     this.scene.add(this.lockReticle);
+
+    // Pre-allocate pooled bullet/missile meshes so firing causes ZERO GC/shader hitch
+    const counts: Array<['missile' | 'fire' | 'water' | 'ice' | 'mega', number]> = [
+      ['missile', 16],
+      ['fire', 8],
+      ['water', 8],
+      ['ice', 8],
+      ['mega', 4],
+    ];
+    for (const [kind, count] of counts) {
+      for (let i = 0; i < count; i++) {
+        const obj = this.buildProjectileMesh(kind);
+        obj.visible = false;
+        this.scene.add(obj);
+        this.meshPools[kind].push(obj);
+      }
+    }
+  }
+
+  private buildProjectileMesh(kind: 'missile' | 'fire' | 'water' | 'ice' | 'mega'): THREE.Object3D {
+    if (kind === 'missile') {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(this.missileBodyGeo, this.missileBodyMat);
+      const tip = new THREE.Mesh(this.missileTipGeo, this.missileTipMat);
+      tip.position.z = 0.85;
+      // Glowing additive thruster tail flame (zero PointLight cost!)
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.19, 0.85, 8).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color: 0xffb347,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      flame.position.z = -1.02;
+      group.add(body, tip, flame);
+      return group;
+    }
+    if (kind === 'fire') {
+      return new THREE.Mesh(this.fireOrbGeo, this.fireMat);
+    }
+    if (kind === 'water') {
+      const mesh = new THREE.Mesh(this.waterOrbGeo, this.waterMat);
+      mesh.scale.set(1.3, 0.85, 1.5);
+      return mesh;
+    }
+    if (kind === 'ice') {
+      const mesh = new THREE.Mesh(this.iceShardGeo, this.iceMat);
+      mesh.scale.set(0.6, 0.6, 1.8);
+      return mesh;
+    }
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(this.megaBodyGeo, this.megaBodyMat);
+    const tip = new THREE.Mesh(this.megaTipGeo, this.megaTipMat);
+    tip.position.z = 1.35;
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.36, 1.55, 8).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: 0xff8c24,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    flame.position.z = -1.72;
+    group.add(body, tip, flame);
+    return group;
+  }
+
+  private acquireMesh(kind: 'missile' | 'fire' | 'water' | 'ice' | 'mega'): THREE.Object3D {
+    const pool = this.meshPools[kind];
+    if (pool.length > 0) {
+      const obj = pool.pop()!;
+      obj.visible = true;
+      return obj;
+    }
+    const obj = this.buildProjectileMesh(kind);
+    this.scene.add(obj);
+    return obj;
+  }
+
+  private releaseMesh(kind: 'missile' | 'fire' | 'water' | 'ice' | 'mega', obj: THREE.Object3D): void {
+    obj.visible = false;
+    this.meshPools[kind].push(obj);
   }
 
   public updateLockReticle(target: KartEntity | null, timeSec: number): void {
@@ -306,14 +432,9 @@ export class WeaponManager {
       kart.fireCooldown = THUNDER_COOLDOWN;
       weapon.ammo -= 1;
     } else if (weapon.type === 'missile') {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(this.missileBodyGeo, this.missileBodyMat);
-      const tip = new THREE.Mesh(this.missileTipGeo, this.missileTipMat);
-      tip.position.z = 0.85;
-      group.add(body, tip);
+      const group = this.acquireMesh('missile');
       group.position.set(spawnX, spawnY, spawnZ);
       group.rotation.y = fireHeading;
-      this.scene.add(group);
 
       this.projectiles.push({
         id: `proj-${this.nextId++}`,
@@ -337,9 +458,8 @@ export class WeaponManager {
       kart.fireCooldown = MISSILE_COOLDOWN;
       return true; // unlimited ammo
     } else if (weapon.type === 'fire') {
-      const mesh = new THREE.Mesh(this.fireOrbGeo, this.fireMat);
+      const mesh = this.acquireMesh('fire');
       mesh.position.set(spawnX, spawnY, spawnZ);
-      this.scene.add(mesh);
       this.projectiles.push({
         id: `proj-${this.nextId++}`,
         type: 'fire',
@@ -362,11 +482,9 @@ export class WeaponManager {
       kart.fireCooldown = FIRE_COOLDOWN;
       weapon.ammo -= 1;
     } else if (weapon.type === 'water') {
-      const mesh = new THREE.Mesh(this.waterOrbGeo, this.waterMat);
-      mesh.scale.set(1.3, 0.85, 1.5);
+      const mesh = this.acquireMesh('water');
       mesh.position.set(spawnX, spawnY, spawnZ);
       mesh.rotation.y = fireHeading;
-      this.scene.add(mesh);
       this.projectiles.push({
         id: `proj-${this.nextId++}`,
         type: 'water',
@@ -389,11 +507,9 @@ export class WeaponManager {
       kart.fireCooldown = WATER_COOLDOWN;
       weapon.ammo -= 1;
     } else if (weapon.type === 'ice') {
-      const mesh = new THREE.Mesh(this.iceShardGeo, this.iceMat);
-      mesh.scale.set(0.6, 0.6, 1.8);
+      const mesh = this.acquireMesh('ice');
       mesh.position.set(spawnX, spawnY, spawnZ);
       mesh.rotation.y = fireHeading;
-      this.scene.add(mesh);
       this.projectiles.push({
         id: `proj-${this.nextId++}`,
         type: 'ice',
@@ -416,14 +532,9 @@ export class WeaponManager {
       kart.fireCooldown = ICE_COOLDOWN;
       weapon.ammo -= 1;
     } else if (weapon.type === 'mega') {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(this.megaBodyGeo, this.megaBodyMat);
-      const tip = new THREE.Mesh(this.megaTipGeo, this.megaTipMat);
-      tip.position.z = 1.35;
-      group.add(body, tip);
+      const group = this.acquireMesh('mega');
       group.position.set(spawnX, spawnY + 0.15, spawnZ);
       group.rotation.y = fireHeading;
-      this.scene.add(group);
       this.projectiles.push({
         id: `proj-${this.nextId++}`,
         type: 'mega',
@@ -488,7 +599,7 @@ export class WeaponManager {
           p.mesh.rotation.y = nextAngle;
           // Smooth cross-elevation vertical tracking (high-to-low & low-to-high bridges)
           const targetY = target.groundY + 1.15;
-          p.y = THREE.MathUtils.lerp(p.y, targetY, Math.min(1, dt * 6.5));
+          p.y = THREE.MathUtils.lerp(p.y, targetY, 1 - Math.exp(-6.5 * dt));
         }
       }
 
@@ -506,6 +617,7 @@ export class WeaponManager {
       if (p.trailTimer <= 0) {
         if (p.type === 'missile' || p.type === 'mega') {
           this.effects.spawnSmoke(p.x, p.y, p.z);
+          this.effects.spawnFireTrail(p.x, p.y, p.z);
           p.trailTimer = p.type === 'mega' ? 0.035 : 0.055;
         } else if (p.type === 'fire') {
           this.effects.spawnFireTrail(p.x, p.y, p.z);
@@ -601,7 +713,7 @@ export class WeaponManager {
           }
         }
 
-        this.scene.remove(p.mesh);
+        this.releaseMesh(p.type, p.mesh);
         this.projectiles.splice(i, 1);
       }
     }
@@ -611,13 +723,19 @@ export class WeaponManager {
 
   public clear(): void {
     for (const p of this.projectiles) {
-      this.scene.remove(p.mesh);
+      this.releaseMesh(p.type, p.mesh);
     }
     this.projectiles = [];
   }
 
   public dispose(): void {
     this.clear();
+    for (const pool of Object.values(this.meshPools)) {
+      for (const obj of pool) {
+        this.scene.remove(obj);
+      }
+      pool.length = 0;
+    }
     this.missileBodyGeo.dispose();
     this.missileTipGeo.dispose();
     this.fireOrbGeo.dispose();

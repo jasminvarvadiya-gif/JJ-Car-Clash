@@ -15,6 +15,8 @@ interface VoiceChatControlProps {
   onToggleDeafen: () => void;
   onToggleMutePeer: (peerId: string) => void;
   onReportPeer: (peerId: string) => void;
+  alignRight?: boolean;
+  compact?: boolean;
 }
 
 export function VoiceChatControl({
@@ -23,11 +25,13 @@ export function VoiceChatControl({
   onToggleDeafen,
   onToggleMutePeer,
   onReportPeer,
+  alignRight = false,
+  compact = false,
 }: VoiceChatControlProps) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="relative flex items-center gap-1">
+    <div className="relative flex shrink-0 items-center gap-1">
       {/* Mic Toggle (Starts OFF by default) */}
       <button
         type="button"
@@ -36,8 +40,8 @@ export function VoiceChatControl({
         title={snapshot.micEnabled ? 'Mic ON (tap to mute)' : 'Mic OFF (tap to speak)'}
         className={
           snapshot.micEnabled
-            ? 'flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-emerald-300/75 bg-emerald-500/25 px-2 text-[10px] font-black tracking-wider text-emerald-100 uppercase shadow-lg backdrop-blur-md transition hover:brightness-110 active:scale-95 sm:h-8'
-            : 'flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-white/25 bg-slate-900/75 px-2 text-[10px] font-black tracking-wider text-slate-300 uppercase shadow-lg backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 sm:h-8'
+            ? 'aaa-hud-panel flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-emerald-400/70 px-2 text-[10px] font-black tracking-wider text-emerald-100 uppercase transition hover:brightness-110 active:scale-95'
+            : 'aaa-hud-panel flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-black tracking-wider text-slate-300 uppercase transition hover:border-amber-300/60 active:scale-95'
         }
       >
         {snapshot.micEnabled ? (
@@ -45,7 +49,9 @@ export function VoiceChatControl({
         ) : (
           <MicOffIcon className="h-3.5 w-3.5 text-rose-300" />
         )}
-        <span className="hidden sm:inline">{snapshot.micEnabled ? 'MIC ON' : 'MIC OFF'}</span>
+        {!compact && (
+          <span className="hidden sm:inline">{snapshot.micEnabled ? 'MIC ON' : 'MIC OFF'}</span>
+        )}
       </button>
 
       {/* Voice Room / Mute & Report Drawer Toggle */}
@@ -55,16 +61,20 @@ export function VoiceChatControl({
         aria-label="Voice chat settings"
         className={
           open
-            ? 'flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-cyan-300/75 bg-cyan-500/25 px-2 text-[10px] font-black tracking-wider text-cyan-100 uppercase shadow-lg backdrop-blur-md sm:h-8'
-            : 'flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-white/25 bg-slate-900/75 px-2 text-[10px] font-black tracking-wider text-white/85 uppercase shadow-lg backdrop-blur-md transition hover:bg-slate-800/85 sm:h-8'
+            ? 'aaa-hud-panel-active flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-black tracking-wider text-amber-100 uppercase'
+            : 'aaa-hud-panel flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-black tracking-wider text-white/85 uppercase transition hover:border-amber-300/60'
         }
       >
-        <HeadphonesIcon className="h-3.5 w-3.5 text-cyan-300" />
+        <HeadphonesIcon className="h-3.5 w-3.5 text-amber-300" />
         <span className="font-mono">{snapshot.peers.length}</span>
       </button>
 
       {open && (
-        <div className="absolute top-9 left-0 z-40 w-[min(86vw,16rem)] rounded-xl border border-white/25 bg-slate-950/95 p-2.5 text-white shadow-2xl backdrop-blur-xl">
+        <div
+          className={`absolute top-10 z-50 w-[min(86vw,16rem)] rounded-xl border border-amber-300/35 bg-slate-950/95 p-2.5 text-white shadow-2xl backdrop-blur-xl ${
+            alignRight ? 'right-0' : 'left-0'
+          }`}
+        >
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
             <div>
               <div className="text-[10px] font-black tracking-wider text-cyan-200 uppercase">

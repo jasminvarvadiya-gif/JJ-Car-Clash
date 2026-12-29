@@ -19,6 +19,7 @@ const MODE_FILTERS: Array<{ id: LeaderboardModeFilter; label: string }> = [
   { id: 'elimination', label: 'Elimination' },
   { id: 'f1', label: 'F1' },
   { id: '4v4', label: '4v4 Team' },
+  { id: 'crownrush', label: 'Crown Rush' },
 ];
 
 const PERIOD_FILTERS: Array<{ id: LeaderboardPeriodFilter; label: string }> = [

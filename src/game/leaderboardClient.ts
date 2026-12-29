@@ -1,7 +1,7 @@
 import { getAnalyticsApiBase, toTelemetryMode } from './analyticsClient';
 import type { MatchRules } from './roomManager';
 
-export type LeaderboardModeFilter = 'all' | 'deathmatch' | 'elimination' | 'f1' | '4v4';
+export type LeaderboardModeFilter = 'all' | 'deathmatch' | 'elimination' | 'f1' | '4v4' | 'crownrush';
 export type LeaderboardPeriodFilter = 'daily' | 'weekly' | 'lifetime';
 
 export interface GlobalLeaderboardRow {

@@ -64,7 +64,7 @@ a {
   scrollbar-width: none;
 }
 
-/* Wasteland Sand & Dust edge framing (pure CSS, zero JS per-frame cost) */
+/* Soft sunlit atmospheric framing (keeps screen bright & clear) */
 .sand-edge-vignette {
   pointer-events: none;
   position: fixed;
@@ -72,11 +72,48 @@ a {
   z-index: 12;
   background: radial-gradient(
     ellipse at center,
-    transparent 62%,
-    rgba(194, 154, 102, 0.14) 88%,
-    rgba(120, 82, 42, 0.28) 100%
+    transparent 74%,
+    rgba(255, 240, 200, 0.06) 92%,
+    rgba(20, 32, 48, 0.14) 100%
   );
   transition: background 0.8s ease;
+}
+
+/* Premium AAA tactical carbon-glass HUD surface */
+.aaa-hud-panel {
+  background: linear-gradient(165deg, rgba(18, 21, 26, 0.86), rgba(9, 11, 15, 0.92));
+  border: 1px solid rgba(212, 175, 102, 0.32);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.aaa-hud-panel-active {
+  background: linear-gradient(165deg, rgba(22, 26, 32, 0.92), rgba(10, 13, 18, 0.95));
+  border: 1px solid rgba(245, 200, 76, 0.65);
+  box-shadow: 0 0 18px rgba(245, 200, 76, 0.22), inset 0 1px 0 rgba(255, 240, 200, 0.14);
+}
+
+/* Subtle warm edge speed streaks during Boost (non-occluding, pure CSS) */
+.boost-speed-streaks {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background:
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(255, 224, 150, 0.09) 0deg 0.8deg,
+      transparent 0.8deg 9deg
+    );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 58%, black 98%);
+  mask-image: radial-gradient(circle at center, transparent 58%, black 98%);
+  animation: streakPulse 0.18s linear infinite alternate;
+}
+
+@keyframes streakPulse {
+  from { opacity: 0.62; transform: scale(1); }
+  to { opacity: 0.95; transform: scale(1.03); }
 }
 
 /* Weather-tuned filmic split-tone grading (pure CSS, mobile 60 FPS safe) */

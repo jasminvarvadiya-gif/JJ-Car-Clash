@@ -2,7 +2,7 @@ import { getDefaultServerUrl } from './network';
 import type { MatchRules } from './roomManager';
 
 export type TelemetryDeviceType = 'mobile' | 'tablet' | 'desktop';
-export type TelemetryMatchMode = 'deathmatch' | 'elimination' | 'f1' | '4v4';
+export type TelemetryMatchMode = 'deathmatch' | 'elimination' | 'f1' | '4v4' | 'crownrush';
 export type TelemetryRoomType = 'quickmatch' | 'private_code';
 
 export function getAnalyticsApiBase(): string {
@@ -61,6 +61,7 @@ export function toTelemetryMode(rules: MatchRules): TelemetryMatchMode {
   if (rules === 'elimination') return 'elimination';
   if (rules === 'grandprix') return 'f1';
   if (rules === 'team4v4') return '4v4';
+  if (rules === 'crownrush') return 'crownrush';
   return 'deathmatch';
 }
 

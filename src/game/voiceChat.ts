@@ -50,6 +50,7 @@ function toServerMode(rules: MatchRules): string {
   if (rules === 'elimination') return 'ELIMINATION';
   if (rules === 'grandprix') return 'GRANDPRIX';
   if (rules === 'team4v4') return 'TEAM4V4';
+  if (rules === 'crownrush') return 'CROWNRUSH';
   return 'DEATHMATCH';
 }
 
