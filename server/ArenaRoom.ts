@@ -47,7 +47,7 @@ interface HitEventPayload {
   impactZ?: number;
 }
 
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 10;
 const MATCHMAKING_WAIT_SECONDS = 8;
 const MAX_SERVER_SPEED = 24; // matches client MAX_FORWARD_SPEED (18.5) * boost/overdrive ceiling
 const MATCH_DURATION_SECONDS = 180;
@@ -58,8 +58,8 @@ const CROWN_RUSH_PICKUP_RADIUS = 3.4;
 const CROWN_RUSH_DROP_IMMUNITY_MS = 1600;
 const CROWN_RUSH_GLOBAL_SCATTER_MS = 400;
 const ZONE_START_ELAPSED = 60;
-const ZONE_MAX_RADIUS = 104;
-const ZONE_MIN_RADIUS = 18;
+const ZONE_MAX_RADIUS = 156;
+const ZONE_MIN_RADIUS = 22;
 const ZONE_SHRINK_DURATION = 90;
 const MAX_SINGLE_HIT_DAMAGE = 75;
 const SPAWN_PROTECT_MS = 1500;
@@ -92,8 +92,30 @@ function statusForWeapon(weapon: string): { status: string; durationMs: number }
   return null;
 }
 
-const BOT_NAMES = ['Rohan_OP', 'TurboBot', 'DriftKing', 'ApexAI', 'NitroPup', 'Zoomer', 'BoostRex'];
-const BOT_COLORS = [0xef4444, 0xec4899, 0xa855f7, 0xf59e0b, 0x14b8a6, 0x84cc16, 0xf97316];
+const BOT_NAMES = [
+  'Rohan_OP',
+  'TurboBot',
+  'DriftKing',
+  'ApexAI',
+  'NitroPup',
+  'Zoomer',
+  'BoostRex',
+  'PixelRider',
+  'VortexIN',
+  'BlazeKart',
+];
+const BOT_COLORS = [
+  0xef4444,
+  0xec4899,
+  0xa855f7,
+  0xf59e0b,
+  0x14b8a6,
+  0x84cc16,
+  0xf97316,
+  0x6366f1,
+  0x06b6d4,
+  0x10b981,
+];
 
 // Registry so Express GET /room/:code can resolve a 4-digit code to its roomId
 export const privateRoomCodes = new Map<string, string>();
@@ -151,8 +173,8 @@ export class ArenaRoom extends Room<GameState> {
     const dist = reason === 'hit' ? 3.8 : 0.6;
     const baseX = holder ? holder.x : this.state.crownX;
     const baseZ = holder ? holder.z : this.state.crownZ;
-    const dropX = Math.max(-68, Math.min(68, baseX + Math.cos(angle) * dist));
-    const dropZ = Math.max(-68, Math.min(68, baseZ + Math.sin(angle) * dist));
+    const dropX = Math.max(-102, Math.min(102, baseX + Math.cos(angle) * dist));
+    const dropZ = Math.max(-102, Math.min(102, baseZ + Math.sin(angle) * dist));
 
     this.state.crownHolderId = '';
     this.state.crownX = dropX;

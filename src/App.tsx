@@ -224,9 +224,12 @@ export function App() {
   const [spectatingName, setSpectatingName] = useState<string | null>(null);
   const [zoneShrinking, setZoneShrinking] = useState(false);
   const [outsideZone, setOutsideZone] = useState(false);
+  const [zoneRadiusMeters, setZoneRadiusMeters] = useState(156);
   const [liveKillStreak, setLiveKillStreak] = useState(0);
+  const [streakTimeLeft, setStreakTimeLeft] = useState(0);
   const [replayActive, setReplayActive] = useState(false);
   const [replayPaused, setReplayPaused] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<0.25 | 0.35 | 0.5>(0.35);
   const [replayProgress, setReplayProgress] = useState(0);
   const [activeWeather, setActiveWeather] = useState<WeatherType>('MORNING');
   const [weatherAuto, setWeatherAuto] = useState(true);
@@ -657,7 +660,11 @@ export function App() {
         setSpectatingName((prev) => (prev === data.spectatingName ? prev : data.spectatingName));
         setZoneShrinking((prev) => (prev === data.zoneShrinking ? prev : data.zoneShrinking));
         setOutsideZone((prev) => (prev === data.outsideZone ? prev : data.outsideZone));
+        const zr = Math.round(data.zoneRadius);
+        setZoneRadiusMeters((prev) => (prev === zr ? prev : zr));
         setLiveKillStreak((prev) => (prev === data.playerKillStreak ? prev : data.playerKillStreak));
+        const st = Math.round(data.killStreakTimeLeft * 10) / 10;
+        setStreakTimeLeft((prev) => (prev === st ? prev : st));
         setReplayActive((prev) => (prev === data.replayActive ? prev : data.replayActive));
         setReplayPaused((prev) => (prev === data.replayPaused ? prev : data.replayPaused));
         const rProg = Math.round(data.replayProgress * 50) / 50;
@@ -1443,7 +1450,7 @@ export function App() {
       )}
 
       {/* Floating 3D-to-2D Damage Numbers */}
-      {screen === 'playing' && damageNumbers.length > 0 && (
+      {screen === 'playing' && !matchOver && damageNumbers.length > 0 && (
         <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
           {damageNumbers.map((dn) => (
             <div
@@ -2066,6 +2073,30 @@ export function App() {
       {/* ===================== ACTIVE GAMEPLAY HUD (GLASSMORPHISM) ===================== */}
       {screen === 'playing' && (
         <>
+          {/* Lightweight Color Grading Overlay (consistent filmic mood across mobile & desktop) */}
+          <div
+            className="color-grade-overlay"
+            style={{
+              background:
+                activeWeather === 'RAIN' || activeWeather === 'MONSOON'
+                  ? 'linear-gradient(180deg, rgba(56,110,165,0.45), rgba(15,23,42,0.35))'
+                  : activeMapId === 'neon'
+                    ? 'linear-gradient(160deg, rgba(6,182,212,0.35), rgba(99,102,241,0.35))'
+                    : activeMapId === 'canyon'
+                      ? 'linear-gradient(180deg, rgba(245,158,11,0.36), rgba(120,53,15,0.28))'
+                      : activeMapId === 'glacier'
+                        ? 'linear-gradient(180deg, rgba(125,211,252,0.32), rgba(30,58,138,0.22))'
+                        : 'linear-gradient(180deg, rgba(251,191,36,0.24), rgba(20,40,25,0.2))',
+            }}
+          />
+
+          {/* Contextual Edge Vignettes (Crown VIP / Danger Zone / Slow-Mo Replay) */}
+          {matchOver && replayActive && <div className="replay-cinema-vignette" />}
+          {!matchOver && outsideZone && <div className="danger-zone-vignette" />}
+          {!matchOver && matchRules === 'crownrush' && crownHolderIsPlayer && (
+            <div className="crown-vip-vignette" />
+          )}
+
           {/* Subtle warm edge speed streaks during Boost (non-occluding) */}
           {isBoosting && !matchOver && <div className="boost-speed-streaks" />}
 
@@ -2178,21 +2209,37 @@ export function App() {
                   <span className="text-rose-400">{redScore} R</span>
                 </div>
               ) : matchRules === 'crownrush' ? (
-                <div className="aaa-hud-panel-active flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[9px] font-black text-amber-200 sm:text-[11px]">
-                  <span className="inline-block h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(250,204,21,0.9)]" />
-                  {crownHolderIsPlayer ? (
-                    <span className="text-yellow-200">
-                      YOU {playerCrownPoints}/{crownTargetPoints}
-                    </span>
-                  ) : crownHolderName ? (
-                    <span>
-                      {crownHolderName} {crownHolderPoints}/{crownTargetPoints} · YOU {playerCrownPoints}
-                    </span>
-                  ) : (
-                    <span>
-                      CROWN OPEN · YOU {playerCrownPoints}/{crownTargetPoints}
-                    </span>
-                  )}
+                <div className="aaa-hud-panel-active flex flex-col items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[9px] font-black text-amber-200 sm:text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-block h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(250,204,21,0.9)]" />
+                    {crownHolderIsPlayer ? (
+                      <span className="text-yellow-200">
+                        YOU {playerCrownPoints}/{crownTargetPoints}
+                      </span>
+                    ) : crownHolderName ? (
+                      <span>
+                        {crownHolderName} {crownHolderPoints}/{crownTargetPoints} · YOU {playerCrownPoints}
+                      </span>
+                    ) : (
+                      <span>
+                        CROWN OPEN · YOU {playerCrownPoints}/{crownTargetPoints}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative h-1 w-28 overflow-hidden rounded-full bg-white/15 sm:w-36">
+                    <div
+                      className="h-full rounded-full bg-rose-400/75 transition-all duration-200"
+                      style={{
+                        width: `${Math.min(100, (crownHolderPoints / Math.max(1, crownTargetPoints)) * 100)}%`,
+                      }}
+                    />
+                    <div
+                      className="absolute inset-y-0 left-0 rounded-full bg-amber-300 transition-all duration-200"
+                      style={{
+                        width: `${Math.min(100, (playerCrownPoints / Math.max(1, crownTargetPoints)) * 100)}%`,
+                      }}
+                    />
+                  </div>
                 </div>
               ) : gameMode === 'private' && roomCode ? (
                 <div className="aaa-hud-panel rounded-md px-2 py-0.5 font-mono text-[9px] font-black tracking-[0.14em] text-amber-200 uppercase">
@@ -2213,13 +2260,21 @@ export function App() {
                   }
                 >
                   <WarningIcon className="h-3 w-3" />
-                  <span>{outsideZone ? 'RETURN TO ZONE!' : 'DANGER ZONE'}</span>
+                  <span>{outsideZone ? `RETURN · ${zoneRadiusMeters}m` : `ZONE · ${zoneRadiusMeters}m`}</span>
                 </span>
               )}
               {liveKillStreak >= 2 && !matchOver && (
-                <span className="rounded-full border border-amber-300/80 bg-amber-500/25 px-2.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-amber-200 uppercase backdrop-blur-sm">
-                  STREAK ×{liveKillStreak}
-                </span>
+                <div className="flex flex-col items-center gap-0.5 rounded-lg border border-amber-300/80 bg-amber-500/25 px-2.5 py-0.5 backdrop-blur-sm">
+                  <span className="font-mono text-[9px] font-black tracking-wider text-amber-200 uppercase">
+                    STREAK ×{liveKillStreak}
+                  </span>
+                  <div className="h-0.5 w-16 overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className="h-full rounded-full bg-amber-300 transition-all duration-100"
+                      style={{ width: `${Math.min(100, (streakTimeLeft / 10) * 100)}%` }}
+                    />
+                  </div>
+                </div>
               )}
               {isOverdrive && !matchOver && (
                 <span className="flex items-center gap-1 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-slate-950 uppercase shadow">
@@ -2801,18 +2856,52 @@ export function App() {
         >
           {/* Slow-Mo Winning Moment Replay Bar (top-left, unobstructed 3D viewport!) */}
           {replayActive && (
-            <div className="pointer-events-auto fixed top-3 left-3 z-30 flex items-center gap-2 rounded-2xl border border-amber-300/60 bg-slate-950/78 px-3 py-2 text-white shadow-xl backdrop-blur-md">
+            <div className="pointer-events-auto fixed top-3 left-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300/65 bg-slate-950/82 px-3 py-2 text-white shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-md">
               <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
               <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-black tracking-widest text-amber-200 uppercase">
-                  Slow-Mo Replay · 0.35x
-                </span>
-                <div className="h-1 w-28 overflow-hidden rounded-full bg-white/15">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-black tracking-widest text-amber-200 uppercase">
+                    Replay · {replaySpeed}x
+                  </span>
+                  <span className="max-w-[7rem] truncate rounded bg-white/10 px-1.5 py-0.5 text-[8px] font-bold text-slate-200 uppercase">
+                    {matchOver.winnerName}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Scrub replay progress"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const p = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                    controllerRef.current?.scrubReplay(p);
+                    setReplayProgress(p);
+                  }}
+                  className="h-1.5 w-32 cursor-pointer overflow-hidden rounded-full bg-white/18 sm:w-36"
+                >
                   <div
-                    className="h-full rounded-full bg-amber-400 transition-all duration-75"
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-all duration-75"
                     style={{ width: `${Math.round(replayProgress * 100)}%` }}
                   />
-                </div>
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                {([0.25, 0.35, 0.5] as const).map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => {
+                      setReplaySpeed(sp);
+                      controllerRef.current?.setReplaySpeed(sp);
+                    }}
+                    className={
+                      replaySpeed === sp
+                        ? 'cursor-pointer rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[8px] font-black text-slate-950'
+                        : 'cursor-pointer rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[8px] font-bold text-white/75 hover:bg-white/20'
+                    }
+                  >
+                    {sp}x
+                  </button>
+                ))}
               </div>
               <button
                 type="button"

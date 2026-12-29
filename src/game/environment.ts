@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { addWind, buildBroadleafCanopy, buildConiferCanopy, foliageMaterial, windTime } from './foliage';
 import { ARENA_HALF_SIZE, ARENA_SIZE } from './kart';
 import {
@@ -44,45 +45,45 @@ interface MoundDef {
   sigma: number;
 }
 
-// 4 strategic driveable mountain hills replacing old cover boxes
+// 4 strategic driveable mountain hills scaled for the larger 240x240 playground
 export const ARENA_HILLS: ArenaHill[] = [
-  { id: 'hill-nw', x: -30, z: -30, height: 6.4, sigma: 10.8 },
-  { id: 'hill-ne', x: 30, z: -30, height: 5.8, sigma: 10.6 },
-  { id: 'hill-sw', x: -30, z: 30, height: 5.9, sigma: 10.6 },
-  { id: 'hill-se', x: 30, z: 30, height: 6.5, sigma: 10.8 },
+  { id: 'hill-nw', x: -48, z: -48, height: 6.8, sigma: 13.5 },
+  { id: 'hill-ne', x: 48, z: -48, height: 6.2, sigma: 13.2 },
+  { id: 'hill-sw', x: -48, z: 48, height: 6.3, sigma: 13.2 },
+  { id: 'hill-se', x: 48, z: 48, height: 6.9, sigma: 13.5 },
 ];
 
 const ARENA_MOUNDS: MoundDef[] = [
-  { x: -52, z: -48, height: 2.3, sigma: 16 },
-  { x: 52, z: 46, height: 2.4, sigma: 17 },
-  { x: -52, z: 18, height: 2.1, sigma: 15 },
-  { x: 8, z: -50, height: 2.0, sigma: 15 },
-  { x: -8, z: 50, height: 2.2, sigma: 16 },
+  { x: -82, z: -76, height: 2.6, sigma: 22 },
+  { x: 82, z: 74, height: 2.8, sigma: 23 },
+  { x: -82, z: 28, height: 2.4, sigma: 21 },
+  { x: 14, z: -80, height: 2.3, sigma: 21 },
+  { x: -14, z: 80, height: 2.5, sigma: 22 },
 ];
 
 export const POND_CONFIG: PondConfig = {
-  x: 48,
-  z: -38,
-  radius: 14.5,
+  x: 74,
+  z: -58,
+  radius: 17.5,
 };
 
 export const CENTER_RAMP = {
   x: 0,
   z: 0,
-  halfW: 5.8,
-  halfL: 11.5,
-  peakHeight: 2.35,
+  halfW: 7.0,
+  halfL: 14.5,
+  peakHeight: 2.55,
 };
 
 export const GRASS_PATCHES: GrassPatch[] = [
-  { id: 'grass-1', x: -16, z: -10, radius: 9.8 },
-  { id: 'grass-2', x: 16, z: 10, radius: 9.8 },
-  { id: 'grass-3', x: 26, z: -14, radius: 10.2 },
-  { id: 'grass-4', x: 62, z: -18, radius: 9.6 },
-  { id: 'grass-5', x: -54, z: -16, radius: 10.8 },
-  { id: 'grass-6', x: 54, z: 16, radius: 10.6 },
-  { id: 'grass-7', x: -24, z: 56, radius: 10.4 },
-  { id: 'grass-8', x: 24, z: 56, radius: 10.2 },
+  { id: 'grass-1', x: -24, z: -15, radius: 11.8 },
+  { id: 'grass-2', x: 24, z: 15, radius: 11.8 },
+  { id: 'grass-3', x: 40, z: -22, radius: 12.2 },
+  { id: 'grass-4', x: 92, z: -26, radius: 11.6 },
+  { id: 'grass-5', x: -84, z: -24, radius: 12.8 },
+  { id: 'grass-6', x: 84, z: 24, radius: 12.6 },
+  { id: 'grass-7', x: -36, z: 86, radius: 12.4 },
+  { id: 'grass-8', x: 36, z: 86, radius: 12.2 },
 ];
 
 export function getTerrainHeight(x: number, z: number): number {
@@ -298,15 +299,15 @@ function createTerrainSplatDataTexture(terrainSize: number): THREE.DataTexture {
       const noise = Math.sin(vx * 0.14) * Math.cos(vz * 0.13) * 0.5 + Math.sin(vx * 0.06 - vz * 0.08) * 0.5;
 
       // R: Dirt loop road + cross lanes + darker twin wheel-rut tracks!
-      const loopDist = Math.abs(rCenter - 44);
-      let dirt = THREE.MathUtils.clamp(1 - (loopDist - 2.2) / 4.2, 0, 1);
+      const loopDist = Math.abs(rCenter - 68);
+      let dirt = THREE.MathUtils.clamp(1 - (loopDist - 2.6) / 4.8, 0, 1);
       // Center cross approach lanes
-      const crossX = THREE.MathUtils.clamp(1 - (Math.abs(vx) - 2.6) / 3.2, 0, 1) * (Math.abs(vz) < 48 ? 1 : 0);
-      const crossZ = THREE.MathUtils.clamp(1 - (Math.abs(vz) - 2.6) / 3.2, 0, 1) * (Math.abs(vx) < 48 ? 1 : 0);
+      const crossX = THREE.MathUtils.clamp(1 - (Math.abs(vx) - 3.2) / 3.8, 0, 1) * (Math.abs(vz) < 74 ? 1 : 0);
+      const crossZ = THREE.MathUtils.clamp(1 - (Math.abs(vz) - 3.2) / 3.8, 0, 1) * (Math.abs(vx) < 74 ? 1 : 0);
       dirt = Math.max(dirt, Math.max(crossX, crossZ) * 0.85);
       // Dual parallel wheel-rut emphasis inside the dirt loop
-      const rutA = Math.exp(-Math.pow((rCenter - 42.6) / 0.9, 2));
-      const rutB = Math.exp(-Math.pow((rCenter - 45.4) / 0.9, 2));
+      const rutA = Math.exp(-Math.pow((rCenter - 66.4) / 0.95, 2));
+      const rutB = Math.exp(-Math.pow((rCenter - 69.6) / 0.95, 2));
       const rutAlpha = Math.max(rutA, rutB);
       dirt = THREE.MathUtils.clamp(dirt + rutAlpha * 0.35 + (noise * 0.12 - 0.04) * dirt, 0, 1);
 
@@ -690,6 +691,14 @@ export class ValleyEnvironment {
   private waterNormalTex: THREE.CanvasTexture;
   private waterFoamMat: THREE.MeshBasicMaterial;
   private waterMat: THREE.MeshStandardMaterial;
+  private waterReflector: Reflector | null = null;
+  private volumetricGroup!: THREE.Group;
+  private volumetricShaftMat!: THREE.ShaderMaterial;
+  private groundMistGroup!: THREE.Group;
+  private groundMistTex!: THREE.CanvasTexture;
+  private groundMistMat!: THREE.MeshBasicMaterial;
+  private groundMistPlanes: Array<{ mesh: THREE.Mesh; speedX: number; speedZ: number }> = [];
+  private planarReflectionsEnabled = false;
   private waterSunUniforms = {
     uSunDir: { value: new THREE.Vector3(92, 46, 68).normalize() },
     uSunColor: { value: new THREE.Color(0xffe8c0) },
@@ -881,7 +890,7 @@ export class ValleyEnvironment {
     this.group.add(terrainMesh);
 
     // Outer distant valley meadow floor seamlessly meeting expanded alpine mountains
-    const outerGeo = new THREE.PlaneGeometry(1080, 1080);
+    const outerGeo = new THREE.PlaneGeometry(1360, 1360);
     outerGeo.rotateX(-Math.PI / 2);
     const outerMat = new THREE.MeshStandardMaterial({
       color: 0x5d6a49,
@@ -1078,6 +1087,19 @@ export class ValleyEnvironment {
     const waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     waterMesh.position.set(POND_CONFIG.x, -0.1, POND_CONFIG.z);
     this.group.add(waterMesh);
+
+    // Real GPU planar reflection plane beneath water surface (toggled ON strictly on High desktop!)
+    const reflGeo = new THREE.CircleGeometry(POND_CONFIG.radius + 0.5, 36);
+    this.waterReflector = new Reflector(reflGeo, {
+      clipBias: 0.004,
+      textureWidth: 512,
+      textureHeight: 512,
+      color: 0x8fb4c8,
+    });
+    this.waterReflector.rotation.x = -Math.PI / 2;
+    this.waterReflector.position.set(POND_CONFIG.x, -0.14, POND_CONFIG.z);
+    this.waterReflector.visible = false;
+    this.group.add(this.waterReflector);
 
     const foamGeo = new THREE.RingGeometry(POND_CONFIG.radius - 0.55, POND_CONFIG.radius + 0.35, 48);
     foamGeo.rotateX(-Math.PI / 2);
@@ -1426,7 +1448,7 @@ export class ValleyEnvironment {
     });
     const postGeo = new THREE.BoxGeometry(0.28, 1.5, 0.28);
     const railGeo = new THREE.BoxGeometry(6.8, 0.16, 0.14);
-    const fenceCount = 44;
+    const fenceCount = 68;
     const posts = new THREE.InstancedMesh(postGeo, woodMat, fenceCount);
     const railsTop = new THREE.InstancedMesh(railGeo, woodMat, fenceCount);
     const railsBot = new THREE.InstancedMesh(railGeo, woodMat, fenceCount);
@@ -1624,12 +1646,12 @@ export class ValleyEnvironment {
     // 6. Monumental Three-Layer Mountain Ranges framing the entire horizon (clearly visible above trees!)
     this.group.add(
       buildMountainRange({
-        innerRadius: 108,
-        peakRadius: 148,
-        outerRadius: 205,
+        innerRadius: 158,
+        peakRadius: 205,
+        outerRadius: 270,
         radialSegments: 116,
-        minHeight: 20,
-        maxHeight: 58,
+        minHeight: 24,
+        maxHeight: 68,
         seed: 1.7,
         distant: false,
         hazeBlend: 0.04,
@@ -1638,12 +1660,12 @@ export class ValleyEnvironment {
     );
     this.group.add(
       buildMountainRange({
-        innerRadius: 165,
-        peakRadius: 228,
-        outerRadius: 308,
+        innerRadius: 220,
+        peakRadius: 295,
+        outerRadius: 390,
         radialSegments: 124,
-        minHeight: 46,
-        maxHeight: 118,
+        minHeight: 54,
+        maxHeight: 132,
         seed: 3.9,
         distant: true,
         hazeBlend: 0.14,
@@ -1652,12 +1674,12 @@ export class ValleyEnvironment {
     );
     this.group.add(
       buildMountainRange({
-        innerRadius: 240,
-        peakRadius: 325,
-        outerRadius: 445,
+        innerRadius: 315,
+        peakRadius: 420,
+        outerRadius: 560,
         radialSegments: 132,
-        minHeight: 88,
-        maxHeight: 198,
+        minHeight: 96,
+        maxHeight: 215,
         seed: 7.1,
         distant: true,
         hazeBlend: 0.28,
@@ -1743,6 +1765,111 @@ export class ValleyEnvironment {
     this.pollenPoints = new THREE.Points(moteGeo, moteMat);
     this.group.add(this.pollenPoints);
 
+    // Volumetric Fog: additive crepuscular sun-shaft god rays + drifting low-lying valley mist
+    this.volumetricGroup = new THREE.Group();
+    this.volumetricShaftMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffe7bd) },
+        uOpacity: { value: 0.075 },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          // Soft radial Fresnel edge fade + smooth top/bottom vertical fade
+          float edge = pow(abs(dot(vNormalW, vViewDir)), 1.65);
+          float vFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+          float shimmer = 0.85 + 0.15 * sin(uTime * 0.45 + vUv.x * 12.0);
+          float alpha = edge * vFade * uOpacity * shimmer;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const shaftGeo = new THREE.ConeGeometry(16, 72, 14, 1, true);
+    const shaftPositions: Array<[number, number]> = [
+      [-42, -32],
+      [38, -28],
+      [-22, 44],
+      [52, 36],
+      [0, -4],
+      [-64, 16],
+    ];
+    for (let i = 0; i < shaftPositions.length; i++) {
+      const [sx, sz] = shaftPositions[i];
+      const shaft = new THREE.Mesh(shaftGeo, this.volumetricShaftMat);
+      shaft.position.set(sx, 28, sz);
+      shaft.rotation.set(0.32, i * 0.7, -0.26);
+      this.volumetricGroup.add(shaft);
+    }
+    this.group.add(this.volumetricGroup);
+
+    // Drifting low-lying ground mist sheets (volumetric depth haze near terrain)
+    this.groundMistGroup = new THREE.Group();
+    const mistCanvas = document.createElement('canvas');
+    mistCanvas.width = 128;
+    mistCanvas.height = 128;
+    const mCtx = mistCanvas.getContext('2d')!;
+    const mg = mCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    mg.addColorStop(0, 'rgba(232, 238, 245, 0.48)');
+    mg.addColorStop(0.55, 'rgba(218, 228, 238, 0.2)');
+    mg.addColorStop(1, 'rgba(218, 228, 238, 0)');
+    mCtx.fillStyle = mg;
+    mCtx.fillRect(0, 0, 128, 128);
+    this.groundMistTex = new THREE.CanvasTexture(mistCanvas);
+    this.groundMistMat = new THREE.MeshBasicMaterial({
+      map: this.groundMistTex,
+      color: 0xd8e4ee,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mistGeo = new THREE.PlaneGeometry(66, 66);
+    mistGeo.rotateX(-Math.PI / 2);
+    const mistSpots: Array<[number, number, number]> = [
+      [-56, -42, 2.2],
+      [62, -52, 1.4],
+      [-48, 56, 2.5],
+      [58, 48, 2.1],
+      [0, -68, 1.8],
+      [0, 68, 1.8],
+      [-86, 0, 2.8],
+      [86, 0, 2.8],
+    ];
+    for (let i = 0; i < mistSpots.length; i++) {
+      const [mx, mz, mh] = mistSpots[i];
+      const plane = new THREE.Mesh(mistGeo, this.groundMistMat);
+      plane.position.set(mx, mh, mz);
+      this.groundMistGroup.add(plane);
+      this.groundMistPlanes.push({
+        mesh: plane,
+        speedX: (i % 2 === 0 ? 1 : -1) * (0.9 + (i % 3) * 0.3),
+        speedZ: (i % 3 === 0 ? 0.5 : -0.4),
+      });
+    }
+    this.group.add(this.groundMistGroup);
+
     scene.add(this.group);
   }
 
@@ -1778,6 +1905,15 @@ export class ValleyEnvironment {
     this.sunGlowSprite.visible = visible;
   }
 
+  public setPlanarReflectionsEnabled(enabled: boolean): void {
+    this.planarReflectionsEnabled = enabled;
+    if (this.waterReflector) {
+      this.waterReflector.visible = enabled;
+    }
+    // Let the underlying GPU planar reflector shine through clearly on High desktop
+    this.waterMat.opacity = enabled ? 0.54 : 0.88;
+  }
+
   public setQualityTier(tier: 'low' | 'medium' | 'high'): void {
     this.qualityTier = tier;
     if (tier === 'low') {
@@ -1790,7 +1926,11 @@ export class ValleyEnvironment {
       this.pollenPoints.visible = false;
       this.cloudsGroup.visible = false;
       this.mountainMistGroup.visible = false;
+      this.volumetricGroup.visible = false;
+      this.groundMistGroup.visible = false;
       this.terrainPuddleUniforms.uPuddleStrength.value = 0;
+      if (this.waterReflector) this.waterReflector.visible = false;
+      this.waterMat.opacity = 0.9;
     } else if (tier === 'medium') {
       this.ambientGrassInst.count = Math.floor(this.ambientGrassMax * 0.55);
       this.ambientGrassInst.visible = true;
@@ -1801,7 +1941,11 @@ export class ValleyEnvironment {
       this.pollenPoints.visible = false;
       this.cloudsGroup.visible = true;
       this.mountainMistGroup.visible = false;
+      this.volumetricGroup.visible = false;
+      this.groundMistGroup.visible = true;
       this.terrainPuddleUniforms.uPuddleStrength.value = 0.65;
+      if (this.waterReflector) this.waterReflector.visible = false;
+      this.waterMat.opacity = 0.86;
     } else {
       this.ambientGrassInst.count = this.ambientGrassMax;
       this.ambientGrassInst.visible = true;
@@ -1812,7 +1956,11 @@ export class ValleyEnvironment {
       this.pollenPoints.visible = true;
       this.cloudsGroup.visible = true;
       this.mountainMistGroup.visible = true;
+      this.volumetricGroup.visible = true;
+      this.groundMistGroup.visible = true;
       this.terrainPuddleUniforms.uPuddleStrength.value = 1.0;
+      if (this.waterReflector) this.waterReflector.visible = this.planarReflectionsEnabled;
+      this.waterMat.opacity = this.planarReflectionsEnabled ? 0.54 : 0.88;
     }
   }
 
@@ -1867,8 +2015,13 @@ export class ValleyEnvironment {
       this.skyDome.uniforms.uSunColor.value.setHex(opts.sunColor);
       this.waterSunUniforms.uSunColor.value.setHex(opts.sunColor);
       this.terrainPuddleUniforms.uSunColor.value.setHex(opts.sunColor);
+      this.volumetricShaftMat.uniforms.uColor.value.setHex(opts.sunColor);
       (this.sunGlowSprite.material as THREE.SpriteMaterial).color.setHex(opts.sunColor);
     }
+    this.volumetricShaftMat.uniforms.uOpacity.value =
+      opts.wetness > 0.5 ? 0.045 : 0.072 * (opts.sunPower ?? 1.0);
+    this.groundMistMat.color.setHex(opts.mistColor);
+    this.groundMistMat.opacity = THREE.MathUtils.clamp(opts.mistOpacity * 0.85, 0.08, 0.34);
     if (opts.sunPower !== undefined) {
       this.skyDome.uniforms.uSunPower.value = opts.sunPower;
       this.waterSunUniforms.uSunPower.value = opts.sunPower;
@@ -1894,6 +2047,18 @@ export class ValleyEnvironment {
       if (c.mesh.position.z > wrapLimit) c.mesh.position.z = -wrapLimit;
     }
     this.mountainMistGroup.rotation.y += dt * 0.0045;
+    this.volumetricShaftMat.uniforms.uTime.value += dt;
+    if (this.groundMistGroup.visible) {
+      const mWrap = 112;
+      for (const mp of this.groundMistPlanes) {
+        mp.mesh.position.x += mp.speedX * dt;
+        mp.mesh.position.z += mp.speedZ * dt;
+        if (mp.mesh.position.x > mWrap) mp.mesh.position.x = -mWrap;
+        if (mp.mesh.position.x < -mWrap) mp.mesh.position.x = mWrap;
+        if (mp.mesh.position.z > mWrap) mp.mesh.position.z = -mWrap;
+        if (mp.mesh.position.z < -mWrap) mp.mesh.position.z = mWrap;
+      }
+    }
 
     // Continuous smooth water normal-map drift (zero CPU canvas redraw cost!)
     this.waterNormalTex.offset.x = (this.waterNormalTex.offset.x + dt * 0.022) % 1;
@@ -1934,6 +2099,12 @@ export class ValleyEnvironment {
     this.contactShadowTex.dispose();
     this.waterNormalTex.dispose();
     this.cloudTex.dispose();
+    this.groundMistTex.dispose();
+    this.volumetricShaftMat.dispose();
+    this.groundMistMat.dispose();
+    if (this.waterReflector) {
+      this.waterReflector.getRenderTarget().dispose();
+    }
     this.pollenPoints.geometry.dispose();
     (this.pollenPoints.material as THREE.Material).dispose();
     const sMat = this.sunGlowSprite.material as THREE.SpriteMaterial;

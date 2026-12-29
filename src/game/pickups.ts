@@ -43,40 +43,47 @@ const HEALTH_RESPAWN_DELAY = 12.0;
 const PICKUP_RADIUS = 2.65;
 const BOOST_PAD_RADIUS = 4.2;
 
-// 3 glowing chevron boost pads leading straight up toward the climbable hills for big jumps!
+// 5 glowing chevron boost pads spread across the 240x240 playground
 const BOOST_PAD_COORDS: Array<{ x: number; z: number; heading: number }> = [
-  { x: -16, z: -16, heading: Math.atan2(-14, -14) }, // leading up NW hill
-  { x: 16, z: 16, heading: Math.atan2(14, 14) },    // leading up SE hill
-  { x: -16, z: 16, heading: Math.atan2(-14, 14) },  // leading up SW hill
+  { x: -24, z: -24, heading: Math.atan2(-20, -20) }, // leading up NW hill
+  { x: 24, z: 24, heading: Math.atan2(20, 20) },    // leading up SE hill
+  { x: -24, z: 24, heading: Math.atan2(-20, 20) },  // leading up SW hill
+  { x: 24, z: -24, heading: Math.atan2(20, -20) },  // leading up NE hill
+  { x: 0, z: -76, heading: Math.PI },               // north outer straight burst
 ];
 
-// 14 symmetrical Mystery Box positions for the 160x160 valley
-// Includes 2 high-ground reward boxes perched right on top of the NW & SE mountain hills!
+// 18 symmetrical Mystery Box positions for the 240x240 valley (supports 10 players!)
 const BOX_COORDS: Array<[number, number]> = [
-  [-12, 0],
-  [12, 0],
-  [-9, -18],
-  [9, 18],
-  [-32, 0],
-  [32, 0],
-  [0, -32],
-  [0, 32],
-  [-30, -30], // NW hill peak high-ground reward
-  [30, 30],   // SE hill peak high-ground reward
-  [-52, -52],
-  [52, -52],
-  [-52, 52],
-  [52, 52],
+  [-18, 0],
+  [18, 0],
+  [-14, -28],
+  [14, 28],
+  [-48, 0],
+  [48, 0],
+  [0, -48],
+  [0, 48],
+  [-48, -48], // NW hill peak high-ground reward
+  [48, 48],   // SE hill peak high-ground reward
+  [-78, -78],
+  [78, -78],
+  [-78, 78],
+  [78, 78],
+  [-92, 0],
+  [92, 0],
+  [0, -92],
+  [0, 92],
 ];
 
-// 5 strategic Health Box (Medkit) positions:
-// pond shoreline, behind tall grass patches, and near the base of driveable hills
+// 8 strategic Health Box (Medkit) positions for the 240x240 arena
 const HEALTH_BOX_COORDS: Array<[number, number]> = [
-  [31, -46],  // near pond shoreline
-  [-18, -22], // near NW hill base & stealth grass
-  [20, 22],   // near SE hill base & stealth grass
-  [-46, 32],  // near SW hill flank
-  [54, 4],    // behind east meadow stealth grass
+  [52, -68],  // near pond shoreline
+  [-28, -34], // near NW hill base & stealth grass
+  [30, 34],   // near SE hill base & stealth grass
+  [-72, 48],  // near SW hill flank
+  [82, 8],    // behind east meadow stealth grass
+  [-82, -8],  // west meadow
+  [0, -72],   // north arena lane
+  [0, 72],    // south arena lane
 ];
 
 function createQuestionTexture(): THREE.CanvasTexture {

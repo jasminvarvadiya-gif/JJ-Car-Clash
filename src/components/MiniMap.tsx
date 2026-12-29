@@ -33,7 +33,7 @@ interface MiniMapProps {
   size?: number;
 }
 
-const RADAR_RANGE = 76; // world units from player shown on radar
+const RADAR_RANGE = 108; // world units from player shown on radar (scaled for 240x240 arena)
 
 export function MiniMap({ getState, size = 112 }: MiniMapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

@@ -151,7 +151,7 @@ export interface KartEntity {
   rig: KartMeshRig;
 }
 
-export const ARENA_SIZE = 160;
+export const ARENA_SIZE = 240;
 export const ARENA_HALF_SIZE = ARENA_SIZE / 2;
 export const KART_RADIUS = 1.65;
 export const WALL_THICKNESS = 2.8;

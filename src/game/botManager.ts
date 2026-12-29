@@ -1,7 +1,7 @@
 import { ARENA_HALF_SIZE, type ArenaObstacle, type KartEntity, type KartInput } from './kart';
 import type { HealthBox, MysteryBox } from './pickups';
 
-export const MAX_PLAYERS = 6;
+export const MAX_PLAYERS = 10;
 
 export type BotDifficultyTier = 'easy' | 'medium' | 'hard';
 
@@ -60,6 +60,8 @@ const BOT_NAMES = [
   'ZoyaRace',
   'BoostRex',
   'PixelRider',
+  'VortexIN',
+  'BlazeKart',
 ];
 
 const BOT_COLORS = [
@@ -71,6 +73,8 @@ const BOT_COLORS = [
   0x84cc16, // lime
   0x6366f1, // indigo
   0xf97316, // orange
+  0x06b6d4, // cyan
+  0x10b981, // emerald
 ];
 
 function wrapAngle(angle: number): number {
@@ -110,7 +114,7 @@ export class BotManager {
   }
 
   public setMaxPlayers(max: number): void {
-    const next = Math.max(2, Math.min(8, max));
+    const next = Math.max(2, Math.min(10, max));
     if (this.maxPlayers === next) return;
     this.maxPlayers = next;
     this.syncLobbyBots();
@@ -343,8 +347,8 @@ export class BotManager {
           const awayX = kart.x - nearestEnemy.x;
           const awayZ = kart.z - nearestEnemy.z;
           const awayLen = Math.hypot(awayX, awayZ) || 1;
-          aimTargetX = Math.max(-58, Math.min(58, kart.x + (awayX / awayLen) * 26));
-          aimTargetZ = Math.max(-58, Math.min(58, kart.z + (awayZ / awayLen) * 26));
+          aimTargetX = Math.max(-96, Math.min(96, kart.x + (awayX / awayLen) * 32));
+          aimTargetZ = Math.max(-96, Math.min(96, kart.z + (awayZ / awayLen) * 32));
           if (kart.weapon && nearestEnemyDist < 24) {
             const angleToEnemy = wrapAngle(
               Math.atan2(nearestEnemy.x - kart.x, nearestEnemy.z - kart.z) - kart.heading
@@ -507,15 +511,15 @@ export class BotManager {
   }
 
   private pickWaypoint(): { targetX: number; targetZ: number } {
-    // Mix outer drift ring, mid pillar lanes, and center battle ring for the 160x160 arena
+    // Mix outer drift ring, mid pillar lanes, and center battle ring for the 240x240 arena
     const angle = Math.random() * Math.PI * 2;
     const band = Math.random();
     const radius =
       band < 0.3
-        ? 12 + Math.random() * 14
+        ? 18 + Math.random() * 20
         : band < 0.78
-          ? 44 + Math.random() * 18
-          : 26 + Math.random() * 12;
+          ? 64 + Math.random() * 30
+          : 38 + Math.random() * 18;
 
     return {
       targetX: Math.cos(angle) * radius,

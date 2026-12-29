@@ -40,6 +40,8 @@ const RACER_POOL: Array<{ name: string; color: string }> = [
   { name: 'ZoyaRace', color: '#84cc16' },
   { name: 'BoostRex', color: '#6366f1' },
   { name: 'PixelRider', color: '#f97316' },
+  { name: 'VortexIN', color: '#06b6d4' },
+  { name: 'BlazeKart', color: '#10b981' },
 ];
 
 export function MatchmakingOverlay({
@@ -289,8 +291,8 @@ export function MatchmakingOverlay({
 
       {/* Bottom Compact Roster Strip + Cancel */}
       <div className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col items-center gap-2 rounded-2xl border border-white/25 bg-slate-900/75 p-2.5 text-white shadow-2xl backdrop-blur-md">
-        <div className="grid w-full grid-cols-3 gap-1.5 sm:grid-cols-6">
-          {targetSlots.slice(0, 6).map((slot, idx) => {
+        <div className="grid w-full grid-cols-2 gap-1.5 sm:grid-cols-5">
+          {targetSlots.slice(0, slotTotal).map((slot, idx) => {
             const joined = idx < filledCount;
             return (
               <div

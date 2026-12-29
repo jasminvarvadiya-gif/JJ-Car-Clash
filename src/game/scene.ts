@@ -257,6 +257,8 @@ export interface ArenaSceneController {
   applyServerZoneRadius: (radius: number) => void;
   toggleReplayPause: () => boolean;
   restartReplay: () => void;
+  setReplaySpeed: (speed: number) => void;
+  scrubReplay: (progress: number) => void;
   applyServerCrownSync: (sync: {
     crownHolderId: string | null;
     crownX: number;
@@ -714,8 +716,8 @@ export function createArenaScene(
   // Elimination Mode: subtle glowing shrinking Safe Zone / Danger Ring (starts shrinking at 60s)
   const ZONE_START_TIME = 60;
   const FINAL_ZONE_SECONDS = 30;
-  const ZONE_MAX_RADIUS = 104;
-  const ZONE_MIN_RADIUS = 18;
+  const ZONE_MAX_RADIUS = 156;
+  const ZONE_MIN_RADIUS = 22;
   const ZONE_SHRINK_DURATION = 90;
   let zoneRadius = ZONE_MAX_RADIUS;
   let zoneActiveThisFrame = false;
@@ -735,6 +737,21 @@ export function createArenaScene(
   zoneMesh.position.set(0, 10.5, 0);
   zoneMesh.visible = false;
   scene.add(zoneMesh);
+
+  // Crisp bright crimson ground rim ring so the danger boundary reads cleanly in daylight
+  const zoneRimGeo = new THREE.RingGeometry(0.985, 1.015, 64);
+  zoneRimGeo.rotateX(-Math.PI / 2);
+  const zoneRimMat = new THREE.MeshBasicMaterial({
+    color: 0xfb7185,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const zoneRimMesh = new THREE.Mesh(zoneRimGeo, zoneRimMat);
+  zoneRimMesh.position.set(0, 0.32, 0);
+  zoneRimMesh.visible = false;
+  scene.add(zoneRimMesh);
 
   const cycleSpectate = (dir: 1 | -1) => {
     const aliveOthers = Array.from(karts.values()).filter((k) => k.alive && !k.isPlayer);
@@ -897,6 +914,8 @@ export function createArenaScene(
   let crownZ = 0;
   let serverCrownAuthoritative = false;
   let crownPickupReadyAt = 0;
+  let crownSparkTimer = 0;
+  let crownMatchPointFired = false;
   const crownPoints = new Map<string, number>();
   const crownPointAccum = new Map<string, number>();
   const crownDropImmunity = new Map<string, number>();
@@ -911,6 +930,7 @@ export function createArenaScene(
     speed: number;
     alive: boolean;
     hasCrown: boolean;
+    isBoosting: boolean;
   }
   interface ReplayFrameSnap {
     karts: ReplayKartSnap[];
@@ -922,7 +942,7 @@ export function createArenaScene(
   }
   const REPLAY_MAX_FRAMES = 64;
   const REPLAY_SAMPLE_INTERVAL = 0.05;
-  const REPLAY_SPEED = 0.35;
+  let replaySpeed = 0.35;
   let replayRing: ReplayFrameSnap[] = [];
   let replayFrames: ReplayFrameSnap[] = [];
   let replaySampleAccum = 0;
@@ -946,6 +966,7 @@ export function createArenaScene(
         speed: k.speed,
         alive: k.alive,
         hasCrown: crownActive && crownHolderId === k.id,
+        isBoosting: k.boostTimer > 0 || k.boostPadTimer > 0,
       });
     }
     const frame: ReplayFrameSnap = {
@@ -993,6 +1014,18 @@ export function createArenaScene(
     replayPaused = false;
   };
 
+  const setReplaySpeed = (speed: number) => {
+    replaySpeed = Math.max(0.2, Math.min(1.0, speed));
+  };
+
+  const scrubReplay = (progress: number) => {
+    if (!replayActive || replayFrames.length < 2) return;
+    const clamped = Math.max(0, Math.min(1, progress));
+    replayPlayhead = clamped * (replayFrames.length - 1);
+    replayHoldTimer = 0;
+    replayClimaxPopped = clamped < 0.94 ? false : replayClimaxPopped;
+  };
+
   const applyServerZoneRadius = (radius: number) => {
     serverZoneAuthoritative = true;
     zoneRadius = Math.max(ZONE_MIN_RADIUS, Math.min(ZONE_MAX_RADIUS, radius));
@@ -1003,8 +1036,8 @@ export function createArenaScene(
     const angle = Math.random() * Math.PI * 2;
     const dist = reason === 'hit' ? 3.8 : 0.8;
     crownHolderId = null;
-    crownX = Math.max(-68, Math.min(68, target.x + Math.cos(angle) * dist));
-    crownZ = Math.max(-68, Math.min(68, target.z + Math.sin(angle) * dist));
+    crownX = Math.max(-102, Math.min(102, target.x + Math.cos(angle) * dist));
+    crownZ = Math.max(-102, Math.min(102, target.z + Math.sin(angle) * dist));
     crownY =
       sampleMapSurfaceHeight(
         getMapById(activeMapId),
@@ -1100,17 +1133,19 @@ export function createArenaScene(
     return 'eliminated';
   };
 
-  // Track all karts in the scene (scaled spawns for 160x160 valley)
+  // Track all karts in the scene (10 balanced spawns spread across the 240x240 valley)
   const karts = new Map<string, KartEntity>();
   const spawnPositions: Array<{ x: number; z: number; heading: number }> = [
-    { x: 0, z: -56, heading: 0 },
-    { x: -18, z: -58, heading: 0.22 },
-    { x: 18, z: -58, heading: -0.22 },
-    { x: 0, z: 56, heading: Math.PI },
-    { x: -18, z: 56, heading: Math.PI - 0.22 },
-    { x: 18, z: 56, heading: Math.PI + 0.22 },
-    { x: -56, z: 0, heading: Math.PI / 2 },
-    { x: 56, z: 0, heading: -Math.PI / 2 },
+    { x: 0, z: -84, heading: 0 },
+    { x: -30, z: -82, heading: 0.28 },
+    { x: 30, z: -82, heading: -0.28 },
+    { x: -64, z: -58, heading: 0.72 },
+    { x: 64, z: -58, heading: -0.72 },
+    { x: 0, z: 84, heading: Math.PI },
+    { x: -30, z: 82, heading: Math.PI - 0.28 },
+    { x: 30, z: 82, heading: Math.PI + 0.28 },
+    { x: -84, z: 0, heading: Math.PI / 2 },
+    { x: 84, z: 0, heading: -Math.PI / 2 },
   ];
 
   const getSpawnForIndex = (index: number) => spawnPositions[index % spawnPositions.length];
@@ -1568,6 +1603,9 @@ export function createArenaScene(
     zoneActiveThisFrame = false;
     serverZoneAuthoritative = false;
     zoneMesh.visible = false;
+    zoneRimMesh.visible = false;
+    crownSparkTimer = 0;
+    crownMatchPointFired = false;
     replayRing = [];
     replayFrames = [];
     replaySampleAccum = 0;
@@ -2221,6 +2259,9 @@ export function createArenaScene(
           zoneMesh.visible = true;
           zoneMesh.scale.set(zoneRadius, 1, zoneRadius);
           zoneMat.opacity = 0.2 + Math.sin(nowMs * 0.008) * 0.08;
+          zoneRimMesh.visible = true;
+          zoneRimMesh.scale.set(zoneRadius, zoneRadius, 1);
+          zoneRimMat.opacity = 0.72 + Math.sin(nowMs * 0.01) * 0.2;
 
           zoneDamageTimer += dt;
           if (zoneDamageTimer >= 0.5) {
@@ -2264,6 +2305,7 @@ export function createArenaScene(
           }
         } else {
           zoneMesh.visible = false;
+          zoneRimMesh.visible = false;
         }
 
         // Revenge target countdown (15s window)
@@ -2286,6 +2328,14 @@ export function createArenaScene(
           crownBeam.visible = true;
         }
         if (crownActive) {
+          crownSparkTimer -= dt;
+          if (crownSparkTimer <= 0) {
+            crownSparkTimer = 0.22;
+            const sparkX = crownGroup.position.x;
+            const sparkY = crownGroup.position.y + 0.15;
+            const sparkZ = crownGroup.position.z;
+            effects.spawnImpactSparks(sparkX, sparkY, sparkZ, 3, 0xfacc15);
+          }
           if (matchRules !== 'crownrush') {
             crownTimer = Math.max(0, crownTimer - dt);
           }
@@ -2322,7 +2372,11 @@ export function createArenaScene(
                   const nextPts = (crownPoints.get(holder.id) ?? 0) + 1;
                   crownPoints.set(holder.id, nextPts);
                   emitLeaderboard();
-                  if (holder.isPlayer && (nextPts === 30 || nextPts === 50 || nextPts === 55)) {
+                  if (nextPts >= 50 && !crownMatchPointFired) {
+                    crownMatchPointFired = true;
+                    audio.playOverdriveAlert();
+                    emitDamageNumber(holder.x, holder.groundY + 4.4, holder.z, 'MATCH POINT!', true);
+                  } else if (holder.isPlayer && (nextPts === 30 || nextPts === 55)) {
                     audio.playPickupChime();
                     emitDamageNumber(holder.x, holder.groundY + 4.1, holder.z, `${nextPts}/${CROWN_RUSH_TARGET_POINTS} PTS`, true);
                   }
@@ -3482,13 +3536,15 @@ export function createArenaScene(
       const lastIdx = replayFrames.length - 1;
       if (!replayPaused) {
         if (replayPlayhead < lastIdx) {
-          replayPlayhead = Math.min(lastIdx, replayPlayhead + rawDt * REPLAY_SPEED * (1 / REPLAY_SAMPLE_INTERVAL));
+          replayPlayhead = Math.min(lastIdx, replayPlayhead + rawDt * replaySpeed * (1 / REPLAY_SAMPLE_INTERVAL));
         } else {
           if (!replayClimaxPopped) {
             replayClimaxPopped = true;
             const winSnap = replayFrames[lastIdx].karts.find((s) => s.id === replayWinnerId);
             if (winSnap) {
               effects.spawnPickupGlow(winSnap.x, winSnap.y + 1.1, winSnap.z, 0xfacc15);
+              effects.spawnBoostBurstRing(winSnap.x, winSnap.y + 0.12, winSnap.z, 0xfacc15);
+              effects.spawnImpactSparks(winSnap.x, winSnap.y + 1.6, winSnap.z, 18, 0xfef08a);
             }
           }
           replayHoldTimer += rawDt;
@@ -3523,9 +3579,18 @@ export function createArenaScene(
         kart.rig.root.visible = show;
         if (show) {
           kart.speed = THREE.MathUtils.lerp(s0.speed, s1.speed, t);
-          kart.wheelSpin += (kart.speed / 0.44) * rawDt * REPLAY_SPEED;
+          kart.wheelSpin += (kart.speed / 0.44) * rawDt * replaySpeed;
           const surfY = sampleMapSurfaceHeight(curMap, rx, rz, ry, getTerrainHeight(rx, rz));
-          syncKartVisuals(kart, rawDt * REPLAY_SPEED, rx, rz, rh, ry, surfY, activeSunDir.x, activeSunDir.z);
+          syncKartVisuals(kart, rawDt * replaySpeed, rx, rz, rh, ry, surfY, activeSunDir.x, activeSunDir.z);
+          if (s0.isBoosting && boostTrailTimer <= 0.015) {
+            effects.spawnBoostTrail(
+              rx,
+              ry,
+              rz,
+              rh,
+              s0.hasCrown ? [0xfacc15, 0xfef08a, 0xf59e0b] : [0x38bdf8, 0xf59e0b, 0xfef08a]
+            );
+          }
         }
         if (s0.id === replayWinnerId) {
           focusX = rx;
@@ -3570,7 +3635,8 @@ export function createArenaScene(
       const oy = Math.max(getTerrainHeight(ox, oz) + 2.0, focusY + 3.5);
       camera.position.lerp(desiredCamPos.set(ox, oy, oz), 1 - Math.exp(-5 * rawDt));
       camera.lookAt(desiredLookAt.set(focusX, focusY + 1.25, focusZ));
-      const replayFov = 54;
+      const climaxPunch = lastIdx > 0 && replayPlayhead / lastIdx > 0.85 ? -5 : 0;
+      const replayFov = 54 + climaxPunch;
       if (Math.abs(camera.fov - replayFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, replayFov, 1 - Math.exp(-4 * rawDt));
         camera.updateProjectionMatrix();
@@ -3611,7 +3677,7 @@ export function createArenaScene(
       !playerKart.airborne &&
       Math.abs(playerKart.speed) > 9.5
     ) {
-      const pLoop = Math.abs(Math.hypot(playerKart.x, playerKart.z) - 44);
+      const pLoop = Math.abs(Math.hypot(playerKart.x, playerKart.z) - 68);
       const offRoad = pLoop < 5.6 || playerKart.groundY > 1.0;
       const amp = offRoad ? 0.042 : 0.016;
       bumpY = Math.sin(simClock * 34) * amp * Math.min(1, Math.abs(playerKart.speed) / 18.5);
@@ -3983,8 +4049,11 @@ export function createArenaScene(
     audio.dispose();
     network.disconnect();
     scene.remove(zoneMesh);
+    scene.remove(zoneRimMesh);
     zoneGeo.dispose();
     zoneMat.dispose();
+    zoneRimGeo.dispose();
+    zoneRimMat.dispose();
 
     for (const kart of karts.values()) {
       scene.remove(kart.rig.root);
@@ -4046,6 +4115,8 @@ export function createArenaScene(
     applyServerZoneRadius,
     toggleReplayPause,
     restartReplay,
+    setReplaySpeed,
+    scrubReplay,
     applyServerCrownSync,
     handleServerCrownEvent,
     applyServerMatchOver,

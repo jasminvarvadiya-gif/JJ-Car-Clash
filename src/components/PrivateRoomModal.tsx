@@ -22,7 +22,7 @@ export function PrivateRoomModal({
   isHost,
   players,
   matchRules,
-  maxPlayers = 6,
+  maxPlayers = 10,
   initialJoinCode = '',
   errorMessage,
   onChangeMatchRules,

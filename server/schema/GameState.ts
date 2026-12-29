@@ -34,7 +34,7 @@ export class GameState extends Schema {
   @type('string') roomCode: string = '';
   @type('boolean') isPrivate: boolean = false;
   @type('boolean') overdrive: boolean = false;
-  @type('number') safeZoneRadius: number = 104;
+  @type('number') safeZoneRadius: number = 156;
   @type('string') weather: string = 'MORNING';
   @type('string') mapId: string = 'alpine';
   @type('string') crownHolderId: string = '';

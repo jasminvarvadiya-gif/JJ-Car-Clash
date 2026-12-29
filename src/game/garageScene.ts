@@ -185,6 +185,10 @@ export class GarageShowroom {
       [-7.2, -3.4],
       [7.2, -3.4],
       [0, -5.2],
+      [-5.6, -5.4],
+      [5.6, -5.4],
+      [-9.2, -6.4],
+      [9.2, -6.4],
     ];
     for (const [bx, bz] of bayOffsets) {
       const pad = new THREE.Mesh(bayGeo, bayMat);
@@ -272,6 +276,10 @@ export class GarageShowroom {
       [-7.2, -3.4, 0.36],
       [7.2, -3.4, -0.36],
       [0, -5.2, 0.0],
+      [-5.6, -5.4, 0.22],
+      [5.6, -5.4, -0.22],
+      [-9.2, -6.4, 0.4],
+      [9.2, -6.4, -0.4],
     ];
     const [bx, bz, bh] = bays[(index - 1) % bays.length];
     return {
@@ -317,6 +325,13 @@ export class GarageShowroom {
     this.desiredLook.copy(preset.look);
 
     const camLerp = 1 - Math.exp(-5.5 * rawDt);
+    // Subtle breathing cinema sway when idle so the garage showroom feels alive
+    if (orbitActive) {
+      const t = performance.now() * 0.0006;
+      this.desiredPos.x += Math.sin(t) * 0.28;
+      this.desiredPos.y += Math.sin(t * 1.4) * 0.08;
+      this.rimLight.intensity = 4.2 + Math.sin(t * 2.2) * 0.65;
+    }
     camera.position.lerp(this.desiredPos, camLerp);
     this.lookCurrent.lerp(this.desiredLook, camLerp);
     camera.lookAt(this.lookCurrent);
