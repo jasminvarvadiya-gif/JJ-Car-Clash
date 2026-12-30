@@ -170,40 +170,50 @@ function getWeaponBadgeStyle(type: WeaponState['type']): {
   }
 }
 
-async function tryLockLandscape(): Promise<void> {
-  if (typeof window === 'undefined') return;
-  const isTouch =
-    'ontouchstart' in window ||
-    navigator.maxTouchPoints > 0 ||
-    window.matchMedia?.('(pointer: coarse)').matches;
-  if (!isTouch) return;
+function getFullscreenElement(): Element | null {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null };
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
 
+async function toggleFullscreenMode(): Promise<void> {
+  if (typeof window === 'undefined') return;
   try {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
     const docEl = document.documentElement as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
-    if (!document.fullscreenElement) {
-      if (docEl.requestFullscreen) {
-        await docEl.requestFullscreen().catch(() => {});
-      } else if (docEl.webkitRequestFullscreen) {
-        await Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => {});
+    if (getFullscreenElement()) {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen().catch(() => {});
+      } else if (doc.webkitExitFullscreen) {
+        await Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
+      }
+      return;
+    }
+
+    if (docEl.requestFullscreen) {
+      await docEl.requestFullscreen().catch(() => {});
+    } else if (docEl.webkitRequestFullscreen) {
+      await Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => {});
+    }
+
+    const isTouch =
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia?.('(pointer: coarse)').matches;
+    if (isTouch) {
+      const orient = screen.orientation as unknown as {
+        lock?: (orientation: string) => Promise<void>;
+      };
+      if (orient?.lock) {
+        await orient.lock('landscape').catch(() => {});
       }
     }
   } catch {
-    // Fullscreen not supported (e.g., iOS Safari)
-  }
-
-  try {
-    const orient = screen.orientation as unknown as {
-      lock?: (orientation: string) => Promise<void>;
-    };
-    if (orient?.lock) {
-      await orient.lock('landscape').catch(() => {
-        // Browsers like iOS Safari ignore orientation lock safely
-      });
-    }
-  } catch {
-    // Ignore unsupported browsers
+    // Fullscreen not supported (e.g., iOS Safari non-video elements)
   }
 }
 
@@ -892,15 +902,18 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [screen, matchOver]);
 
-  // Enter fullscreen + landscape lock on the very first mobile tap anywhere
+  // Track fullscreen state strictly driven by the user's Fullscreen toggle button (no auto-fullscreen!)
+  const [isFullscreen, setIsFullscreen] = useState(false);
   useEffect(() => {
-    if (!isTouchDevice) return;
-    const handleFirstTap = () => {
-      void tryLockLandscape();
+    const syncFs = () => setIsFullscreen(Boolean(getFullscreenElement()));
+    syncFs();
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
     };
-    window.addEventListener('pointerdown', handleFirstTap, { once: true, passive: true });
-    return () => window.removeEventListener('pointerdown', handleFirstTap);
-  }, [isTouchDevice]);
+  }, []);
 
   const getMiniMapState = useCallback((): MiniMapState | null => {
     return controllerRef.current?.getMiniMapState() ?? null;
@@ -1121,7 +1134,6 @@ export function App() {
   };
 
   const handlePlay = () => {
-    tryLockLandscape();
     const safeName = profile.name.trim() || 'You';
     const skin = getSkinById(profile.selectedSkinId);
     updateProfile((p) => ({ ...p, name: safeName }));
@@ -1205,7 +1217,6 @@ export function App() {
   };
 
   const handleStartPrivateMatch = (fillBots: boolean) => {
-    tryLockLandscape();
     roomManagerRef.current?.startMatch(fillBots);
   };
 
@@ -1703,6 +1714,30 @@ export function App() {
                   className="touch-target-min flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-cyan-200 shadow-lg backdrop-blur-md transition hover:border-cyan-300/60 sm:h-8 sm:w-8"
                 >
                   <WeatherIcon type={activeWeather} className="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreenMode()}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                  className="touch-target-min flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-white shadow-lg backdrop-blur-md transition hover:border-cyan-300/60 hover:bg-slate-800 sm:h-8 sm:w-8"
+                >
+                  {isFullscreen ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 text-amber-300" aria-hidden="true">
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                      <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                      <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                      <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true">
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                      <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                      <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                      <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                    </svg>
+                  )}
                 </button>
 
                 <button
@@ -2296,6 +2331,29 @@ export function App() {
                   onToggleMutePeer={(peerId) => voiceChatRef.current?.toggleMutePeer(peerId)}
                   onReportPeer={(peerId) => voiceChatRef.current?.reportPeer(peerId)}
                 />
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreenMode()}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                  className="aaa-hud-panel flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition hover:border-amber-300/60 active:scale-95"
+                >
+                  {isFullscreen ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 text-amber-300" aria-hidden="true">
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                      <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                      <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                      <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true">
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                      <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                      <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                      <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                    </svg>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={handleToggleMute}
